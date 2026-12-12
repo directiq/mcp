@@ -23,12 +23,13 @@ The server only accepts `POST` on `/mcp` (stateless Streamable HTTP; no SSE stre
 ## Sending email fails
 
 - The `from` address must be a confirmed sender on your account. Ask *"Give me an overview of my DirectIQ account"* to see your confirmed senders.
-- The subject and content must each be at least 2 characters.
+- The subject (2–100 characters) and HTML body must each be at least 2 characters.
+- To find out whether an email was delivered, opened, or bounced, ask for its status by ID (`directiq_get_transactional_email`).
 - Sends count toward your DirectIQ plan; check your plan's sending limits.
 
 ## A tool I need is missing
 
-Check the [tool reference](tools.md) first: there are dedicated tools for contacts, lists, tags, segments, campaigns, and campaign results. If none fits, use `directiq_list_endpoints` to find the DirectIQ API operation, then call it with `directiq_read_request` (GET) or `directiq_write_request` (POST/PUT/PATCH/DELETE). Request and response schemas are in the API docs: [core](https://rest.directiq.com/core/swagger/index.html), [contacts](https://rest.directiq.com/contacts/swagger/index.html), [subscription](https://rest.directiq.com/subscription/swagger/index.html).
+Check the [tool reference](tools.md) first: there are dedicated tools for contacts, custom fields, lists, segments, tags, campaigns, templates, senders, domains, transactional email, webhooks, and suppression lists. If none fits, use `directiq_list_endpoints` to find the DirectIQ API operation, then call it with `directiq_read_request` (GET) or `directiq_write_request` (POST/PUT/PATCH/DELETE), using group `v2` where possible. Each v2 operation links its page in the [API reference](https://docs.directiq.com/reference/introduction).
 
 You can also [open an issue](https://github.com/directiq/mcp/issues) to request a dedicated tool.
 

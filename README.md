@@ -5,7 +5,7 @@
 [![DirectIQ MCP connector](https://glama.ai/mcp/connectors/com.directiq.mcp/directiq/badges/score.svg)](https://glama.ai/mcp/connectors/com.directiq.mcp/directiq)
 [![mcptry](https://mcptry.com/badge/com.directiq.mcp/directiq)](https://mcptry.com/servers/com.directiq.mcp/directiq)
 
-Connect Claude, ChatGPT, Cursor, VS Code, Windsurf, and any other [Model Context Protocol](https://modelcontextprotocol.io) client to your **DirectIQ** account. Manage contacts, lists, and tags, see how your campaigns performed, and send transactional email in plain language.
+Connect Claude, ChatGPT, Cursor, VS Code, Windsurf, and any other [Model Context Protocol](https://modelcontextprotocol.io) client to your **DirectIQ** account. Manage contacts, lists, segments, and tags, create campaigns and see how they performed, set up senders, domains, and webhooks, and send transactional email in plain language.
 
 DirectIQ is an email marketing and transactional email platform for small businesses, with fast human support and pay-as-you-go pricing. → [directiq.com](https://www.directiq.com)
 
@@ -106,49 +106,89 @@ env_http_headers = { "x-api-key" = "DIRECTIQ_API_KEY" }
 
 ## Tools
 
-30 tools, grouped by what they work on. Full inputs for each tool are in the [tool reference](docs/tools.md).
+63 tools, grouped by what they work on. Tools use the [DirectIQ API v2](https://docs.directiq.com/reference/introduction) and fall back to the legacy v1 API only where v2 has no equivalent (contact tags, a contact by ID, renaming a list, and list membership by contact ID). Full inputs for each tool are in the [tool reference](docs/tools.md).
+
+List tools return a page at a time as `{ data, has_more, next_page_token }`. Pass `limit` (1–100) and, for the next page, `pageToken`.
 
 | Tool | What it does | Behavior |
 |---|---|---|
 | **Account** | | |
-| `directiq_account_overview` | Summarize the account in one call: total contacts, active/disabled status counts, list count, tag count, and confirmed sender addresses. | read-only |
+| `directiq_account_overview` | Summarize the account: contacts by status, list and tag counts, confirmed senders, and sending domains. | read-only |
 | **Contacts** | | |
-| `directiq_get_contact` | Get one contact by numeric ID: email, first and last name, status, created and updated dates, tags, lists, and notes. | read-only |
-| `directiq_list_contacts` | List contacts one page at a time, oldest first, with each contact's ID, email, name, status, tags, and lists. | read-only |
-| `directiq_contact_count` | Return the total number of contacts in the account as a single number. | read-only |
-| `directiq_upsert_contact` | Add a contact to a list, creating the contact if the email is new or updating its name if it already exists. | **destructive**, idempotent |
-| `directiq_update_contact` | Update fields on an existing contact by ID, such as firstName, lastName, or email. | **destructive**, idempotent |
-| `directiq_delete_contact` | Permanently delete a contact by ID, removing it from every list and tag. | **destructive**, idempotent |
-| **Lists and segments** | | |
-| `directiq_list_lists` | List every contact list in the account with its ID and name. | read-only |
-| `directiq_get_list` | Get one contact list by ID: name, created and modified dates, and total, active, and disabled contact counts. | read-only |
-| `directiq_create_list` | Create a new, empty contact list and return it with its new ID. | write |
-| `directiq_rename_list` | Rename a contact list by ID. | **destructive**, idempotent |
-| `directiq_delete_list` | Permanently delete a contact list by ID. | **destructive**, idempotent |
-| `directiq_add_contact_to_list` | Add an existing contact (by contact ID) to a list. | write, idempotent |
+| `directiq_list_contacts` | List contacts, optionally for one list or segment, by status, or by email address. | read-only |
+| `directiq_get_contact` | Get one contact by ID with its tags, lists, and notes. | read-only |
+| `directiq_contact_count` | Count contacts in total and by status, optionally only those created in a date range. | read-only |
+| `directiq_upsert_contact` | Add one contact to a list, creating it or updating its name and properties. | **destructive**, idempotent |
+| `directiq_import_contacts` | Import 1 to 1,000 contacts into a list in one call, with tags. | **destructive**, idempotent |
+| `directiq_update_contact` | Change a contact's email, name, status (e.g. unsubscribe), or property values. | **destructive**, idempotent |
+| `directiq_delete_contact` | Permanently delete a contact. | **destructive**, idempotent |
+| `directiq_contact_activity` | List what happened to a contact: emails sent, opened, clicked, bounces, list, tag, and status changes. | read-only |
+| `directiq_contact_segments` | List the segments a contact matches now. | read-only |
+| `directiq_add_contact_note` | Add a note to a contact. | write |
+| **Contact properties (custom fields)** | | |
+| `directiq_list_contact_properties` | List custom fields with their type and merge tag. | read-only |
+| `directiq_create_contact_property` | Create a text, number, or date custom field. | write |
+| `directiq_delete_contact_property` | Delete a custom field and every contact's value for it. | **destructive**, idempotent |
+| **Lists** | | |
+| `directiq_list_lists` | List contact lists with their contact counts. | read-only |
+| `directiq_get_list` | Get one list with its contact counts and estimated bounce rate. | read-only |
+| `directiq_create_list` | Create a list (returns the existing one if the name is taken). | write, idempotent |
+| `directiq_rename_list` | Rename a list. | **destructive**, idempotent |
+| `directiq_delete_list` | Delete a list and the contacts that are on no other list. | **destructive**, idempotent |
+| `directiq_add_contact_to_list` | Add an existing contact to a list. | write, idempotent |
 | `directiq_remove_contact_from_list` | Remove a contact from one list. | **destructive**, idempotent |
-| `directiq_list_segments` | List saved segments (rule-based groups of contacts) with their IDs and names. | read-only |
-| **Tags** | | |
-| `directiq_list_tags` | List every tag in the account with its ID and name. | read-only |
-| `directiq_get_tag` | Get one tag by ID with its name and details. | read-only |
-| `directiq_create_tag` | Create a new tag and return it with its ID. | write |
-| `directiq_rename_tag` | Rename a tag by ID. | **destructive**, idempotent |
-| `directiq_delete_tag` | Permanently delete a tag by ID and remove it from every contact. | **destructive**, idempotent |
-| `directiq_tag_contact` | Apply one or more tags to a contact by contact ID. | write, idempotent |
-| `directiq_untag_contact` | Remove a tag from a contact, identified by the contact email and the tag name. | **destructive**, idempotent |
-| **Campaigns and results** | | |
-| `directiq_list_campaigns` | List email campaigns and automation flows with ID, name, type (Regular or Flow), status, subject, sender, target lists, recipient count, and scheduled send time. | read-only |
-| `directiq_get_campaign` | Get one campaign by ID: name, type, status, subject, sender, target lists and segments, template ID, recipient count, and scheduled send time. | read-only |
-| `directiq_campaign_stats` | Summarize how a campaign performed: counts of recipients, opens, clicks, bounces, unsubscribes, and complaints, plus open, click, bounce, and unsubscribe rates as percentages of recipients. | read-only |
-| `directiq_campaign_report` | List the contacts behind one campaign result, one page at a time: who received, opened, clicked, bounced, unsubscribed, or complained. | read-only |
+| **Segments** | | |
+| `directiq_list_segments` | List segments with their rules. | read-only |
+| `directiq_get_segment` | Get one segment with how many contacts match it now. | read-only |
+| `directiq_create_segment` | Create a segment from rules (email, name, property, list, tag, status). | write |
+| `directiq_update_segment` | Rename a segment or replace its rules. | **destructive**, idempotent |
+| `directiq_delete_segment` | Delete a segment. | **destructive**, idempotent |
+| **Contact tags** | | |
+| `directiq_list_tags` | List contact tags. | read-only |
+| `directiq_get_tag` | Get one contact tag. | read-only |
+| `directiq_create_tag` | Create a contact tag. | write |
+| `directiq_rename_tag` | Rename a contact tag. | **destructive**, idempotent |
+| `directiq_delete_tag` | Delete a contact tag and remove it from every contact. | **destructive**, idempotent |
+| `directiq_tag_contact` | Apply tags to a contact, creating missing ones. | write, idempotent |
+| `directiq_untag_contact` | Remove a tag from a contact. | **destructive**, idempotent |
+| **Campaigns and templates** | | |
+| `directiq_list_campaigns` | List campaigns with status, recipients, content, and totals. | read-only |
+| `directiq_get_campaign` | Get one campaign with its settings and totals. | read-only |
+| `directiq_campaign_stats` | Summarize how a campaign performed: deliveries, opens, clicks, bounces, unsubscribes, complaints, and rates. | read-only |
+| `directiq_campaign_report` | List who received, opened, clicked, bounced, unsubscribed, or complained, with filters. | read-only |
+| `directiq_campaign_breakdown` | Count opens or clicks by email domain, link, mail client, device, or country. | read-only |
+| `directiq_create_campaign` | Create and schedule (or send now) a campaign to lists, segments, or tags. | write, open-world |
+| `directiq_list_templates` | List email templates. | read-only |
+| `directiq_get_template` | Get one template with its HTML. | read-only |
+| `directiq_create_template` | Create an HTML template. | write |
+| **Senders and domains** | | |
+| `directiq_list_senders` | List sender addresses and whether each is confirmed. | read-only |
+| `directiq_add_sender` | Add a sender address; DirectIQ emails it a confirmation code. | write, idempotent, open-world |
+| `directiq_confirm_sender` | Confirm a sender with the emailed code. | write, idempotent |
+| `directiq_list_domains` | List sending domains with the DNS records each needs. | read-only |
+| `directiq_add_domain` | Add a sending domain and get its DNS records. | write, idempotent |
+| `directiq_verify_domain` | Check a domain's DNS records now. | write, idempotent |
 | **Transactional email** | | |
-| `directiq_send_email` | Send one transactional email (a receipt, confirmation, or one-to-one message) immediately. | write, open-world |
+| `directiq_send_email` | Send a transactional email, with attachments and an optional idempotency key. | write, open-world |
+| `directiq_get_transactional_email` | Get a sent email's delivery status, opens, clicks, bounce, or complaint. | read-only |
+| **Webhooks** | | |
+| `directiq_list_webhooks` | List webhooks. | read-only |
+| `directiq_list_webhook_topics` | List the events a webhook can subscribe to. | read-only |
+| `directiq_create_webhook` | Create a signed webhook for email and domain events. | write, open-world |
+| `directiq_update_webhook` | Change a webhook's URL, topics, secret, or pause it. | **destructive**, idempotent, open-world |
+| `directiq_delete_webhook` | Delete a webhook. | **destructive**, idempotent |
+| **Suppression lists** | | |
+| `directiq_list_suppression_lists` | List suppression lists with their address counts. | read-only |
+| `directiq_create_suppression_list` | Create a suppression list. | write |
+| `directiq_list_suppressed_emails` | List or look up addresses on a suppression list. | read-only |
+| `directiq_add_suppressed_emails` | Add 1 to 1,000 addresses to a suppression list. | write, idempotent |
+| `directiq_remove_suppressed_email` | Remove an address from a suppression list. | **destructive**, idempotent |
 | **Any other endpoint** | | |
-| `directiq_list_endpoints` | List known DirectIQ API operations (HTTP method, API group, path, summary). | read-only |
-| `directiq_read_request` | Issue an authenticated GET request to any DirectIQ endpoint and return the JSON response. | read-only |
-| `directiq_write_request` | Issue an authenticated POST, PUT, PATCH, or DELETE request to any DirectIQ endpoint. | **destructive** |
+| `directiq_list_endpoints` | List every known API operation, v2 first, with a docs link for each v2 operation. | read-only |
+| `directiq_read_request` | Send a GET request to any DirectIQ endpoint (v2 or v1). | read-only |
+| `directiq_write_request` | Send a POST, PUT, PATCH, or DELETE request to any DirectIQ endpoint (v2 or v1). | **destructive** |
 
-Every tool declares MCP annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`) so your client can ask for confirmation before changes. Full API schemas: `https://rest.directiq.com/{core|contacts|subscription}/swagger/index.html`.
+Every tool declares MCP annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`) so your client can ask for confirmation before changes. API reference: [docs.directiq.com](https://docs.directiq.com/reference/introduction) (v2); legacy v1 schemas are at `https://rest.directiq.com/{core|contacts|subscription}/swagger/index.html`.
 
 ## Documentation
 
@@ -161,10 +201,13 @@ Every tool declares MCP annotations (`readOnlyHint`, `destructiveHint`, `idempot
 ## Example prompts
 
 - "Give me an overview of my DirectIQ account: contacts, lists, tags, and confirmed senders."
-- "How did my last campaign do? Show open, click, and unsubscribe rates."
+- "How did my last campaign do? Show open, click, and unsubscribe rates, and which mail clients opened it."
 - "Who clicked in the 'Fall Promo' campaign?"
 - "Add jamie@example.com to my Newsletter list as Jamie Lee and tag them 'vip'."
-- "Create a list called 'Fall Promo 2026', then move everyone tagged 'vip' into it."
+- "Create a segment of Gmail contacts on my Newsletter list and tell me how many there are."
+- "Schedule my 'Holiday Sale' template to the Newsletter list for Monday at 9am Eastern, from hello@mybusiness.com."
+- "What has jamie@example.com opened and clicked this year?"
+- "Add mail.mybusiness.com as a sending domain and tell me which DNS records to create."
 - "Send a transactional email from hello@mybusiness.com to me@mybusiness.com with the subject 'Order confirmed' and a short thank-you message."
 
 ## Security and data handling

@@ -26,11 +26,14 @@ The server acts with the full permissions of the DirectIQ account the key belong
 | Tool | Effect |
 |---|---|
 | `directiq_send_email` | Sends a real email from a confirmed sender on your account; can't be recalled |
-| `directiq_delete_contact`, `directiq_delete_list`, `directiq_delete_tag` | Permanently delete a contact, list, or tag |
-| `directiq_upsert_contact`, `directiq_update_contact` | Create contacts or overwrite contact fields |
-| `directiq_rename_list`, `directiq_rename_tag` | Overwrite a list or tag name |
-| `directiq_remove_contact_from_list`, `directiq_untag_contact` | Remove list membership or a tag from a contact |
-| `directiq_create_list`, `directiq_create_tag`, `directiq_add_contact_to_list`, `directiq_tag_contact` | Add lists, tags, or memberships |
+| `directiq_create_campaign` | Schedules or immediately sends a campaign to real recipients |
+| `directiq_add_sender` | Emails a confirmation code to the new sender address |
+| `directiq_create_webhook`, `directiq_update_webhook` | Send account events, including recipient addresses and email bodies, to the webhook URL |
+| `directiq_delete_contact`, `directiq_delete_list`, `directiq_delete_tag`, `directiq_delete_segment`, `directiq_delete_contact_property`, `directiq_delete_webhook` | Permanently delete data. Deleting a list also deletes contacts that are on no other list |
+| `directiq_upsert_contact`, `directiq_import_contacts`, `directiq_update_contact` | Create contacts or overwrite contact fields and status |
+| `directiq_rename_list`, `directiq_rename_tag`, `directiq_update_segment` | Overwrite a name or a segment's rules |
+| `directiq_remove_contact_from_list`, `directiq_untag_contact`, `directiq_remove_suppressed_email` | Remove a membership, a tag, or a suppression |
+| `directiq_create_list`, `directiq_create_tag`, `directiq_create_segment`, `directiq_create_template`, `directiq_create_contact_property`, `directiq_create_suppression_list`, `directiq_add_contact_to_list`, `directiq_tag_contact`, `directiq_add_contact_note`, `directiq_add_suppressed_emails`, `directiq_add_domain`, `directiq_verify_domain`, `directiq_confirm_sender` | Add data or settings |
 | `directiq_write_request` | Any POST/PUT/PATCH/DELETE on the DirectIQ API, including bulk deletes |
 
 Every tool declares MCP annotations so clients can ask before running these. Keep your client's tool-approval prompts on, and only auto-approve read-only tools.
