@@ -1,7 +1,7 @@
 {
   "serverInfo": {
     "name": "directiq-mcp",
-    "version": "0.2.0"
+    "version": "0.3.0"
   },
   "authentication": {
     "required": true,
@@ -16,7 +16,7 @@
   "tools": [
     {
       "name": "directiq_account_overview",
-      "description": "Summarize the account in one call: total contacts, active/disabled status counts, list count, tag count, and confirmed sender addresses. A good first call in a conversation, and the way to find a valid \"from\" address for directiq_send_email. Each section that fails to load is returned as { error } without failing the rest.",
+      "description": "Summarize the account in one call: contact totals by status, list count, contact tag count, confirmed sender addresses (with the default), and sending domains with their verification status. A good first call in a conversation, and the way to find a valid \"from\" address for directiq_send_email or directiq_create_campaign. Each section that fails to load is returned as { error } without failing the rest.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -32,8 +32,68 @@
       }
     },
     {
+      "name": "directiq_list_contacts",
+      "description": "List contacts one page at a time, oldest first, with each contact's ID, email, name, status, tags, lists, and contact property values. Pass listId or segmentId for the contacts of one list or segment, status=\"active\" for the contacts campaigns are sent to, or email to look up one contact by address. Returns { data, has_more, next_page_token }; while has_more is true, call again with pageToken set to next_page_token. For counts only, use directiq_contact_count.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "listId": {
+            "description": "Only contacts on this list (from directiq_list_lists)",
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "segmentId": {
+            "description": "Only contacts matching this segment now",
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "status": {
+            "description": "Only contacts with this status",
+            "type": "string",
+            "enum": [
+              "active",
+              "awaiting_activation",
+              "passive",
+              "manually_disabled",
+              "unsubscribed",
+              "spam_complaint",
+              "bounced"
+            ]
+          },
+          "email": {
+            "description": "Only the contact with this address (letter case aside); ignored with listId or segmentId",
+            "type": "string",
+            "format": "email",
+            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+          },
+          "limit": {
+            "description": "Results per page, 1–100 (default 25)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "pageToken": {
+            "description": "next_page_token from the previous page; keep the other arguments the same",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "List Contacts",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
       "name": "directiq_get_contact",
-      "description": "Get one contact by numeric ID: email, first and last name, status, created and updated dates, tags, lists, and notes. Use when you already have the ID; to find a contact, page through directiq_list_contacts. Returns an error if no contact has that ID.",
+      "description": "Get one contact by numeric ID with its email, name, status, dates, tags, lists, and notes (with note IDs). To find a contact by email address, use directiq_list_contacts with email. Returns an error if no contact has that ID.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -42,7 +102,7 @@
             "type": "integer",
             "exclusiveMinimum": 0,
             "maximum": 9007199254740991,
-            "description": "Numeric contact ID (from directiq_list_contacts or directiq_get_contact)"
+            "description": "Numeric contact ID (from directiq_list_contacts)"
           }
         },
         "required": [
@@ -59,42 +119,23 @@
       }
     },
     {
-      "name": "directiq_list_contacts",
-      "description": "List contacts one page at a time, oldest first, with each contact's ID, email, name, status, tags, and lists. Returns { pageNumber, totalCount, result, hasNextPage }; request the next pageNumber while hasNextPage is true. Use to browse contacts or find an ID. For just the total, use directiq_contact_count instead.",
+      "name": "directiq_contact_count",
+      "description": "Count the account's contacts: { total, by_status } with active, awaiting_activation, passive, manually_disabled, unsubscribed, spam_complaint, and bounced. Pass createdFrom and/or createdTo (both included) to count only contacts created in that period, e.g. sign-ups last month.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
         "properties": {
-          "pageNumber": {
-            "description": "1-based page number (default 1)",
-            "type": "integer",
-            "exclusiveMinimum": 0,
-            "maximum": 9007199254740991
+          "createdFrom": {
+            "description": "Only contacts created on or after this day, YYYY-MM-DD",
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
           },
-          "pageSize": {
-            "description": "Results per page, 50–500 (default 50)",
-            "type": "integer",
-            "minimum": 50,
-            "maximum": 500
+          "createdTo": {
+            "description": "Only contacts created on or before this day, YYYY-MM-DD",
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
           }
         },
-        "additionalProperties": false
-      },
-      "annotations": {
-        "title": "List Contacts",
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false
-      }
-    },
-    {
-      "name": "directiq_contact_count",
-      "description": "Return the total number of contacts in the account as a single number. Use for a quick count; for counts plus active/disabled status, lists, tags, and senders, use directiq_account_overview.",
-      "inputSchema": {
-        "$schema": "http://json-schema.org/draft-07/schema#",
-        "type": "object",
-        "properties": {},
         "additionalProperties": false
       },
       "annotations": {
@@ -107,7 +148,7 @@
     },
     {
       "name": "directiq_upsert_contact",
-      "description": "Add a contact to a list, creating the contact if the email is new or updating its name if it already exists. Optionally applies tags (created if missing). Use this to create contacts; to change other fields on an existing contact, use directiq_update_contact. Returns import counts (inserted, alreadyExisting, addedToList); emails on a suppression or bounce list are counted but not added.",
+      "description": "Add one contact to a list, creating it as an active contact if the email is new, or updating its name and contact property values if it already exists. Optionally applies tags (created if missing). Use this to create a contact; for many at once use directiq_import_contacts. Returns import counts (created, already_existing, added_to_list, excluded, found_in_suppression_list); addresses that unsubscribed, complained, or bounced are excluded.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -126,11 +167,40 @@
           },
           "firstName": {
             "description": "First name; overwrites the existing value",
-            "type": "string"
+            "type": "string",
+            "maxLength": 50
           },
           "lastName": {
             "description": "Last name; overwrites the existing value",
-            "type": "string"
+            "type": "string",
+            "maxLength": 50
+          },
+          "properties": {
+            "description": "Contact property values to set (see directiq_list_contact_properties); properties not listed keep their value",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991,
+                  "description": "Numeric contact property ID (from directiq_list_contact_properties)"
+                },
+                "value": {
+                  "description": "The value as text: a number for number properties, YYYY-MM-DD for date properties, null to clear",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "value"
+              ],
+              "additionalProperties": false
+            }
           },
           "tags": {
             "description": "Tag names to apply; missing tags are created",
@@ -156,8 +226,106 @@
       }
     },
     {
+      "name": "directiq_import_contacts",
+      "description": "Import 1 to 1,000 contacts into a list in one call. New addresses become active contacts; existing ones are added to the list and, with updateExisting, get the names and property values sent. Every contact gets the tags. The whole request is rejected when any contact is invalid, so nothing is imported half way. Returns counts (received, duplicates, excluded, created, already_existing, added_to_list) and a batch_id.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "listId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Numeric list ID (from directiq_list_lists)"
+          },
+          "contacts": {
+            "minItems": 1,
+            "maxItems": 1000,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "email": {
+                  "type": "string",
+                  "format": "email",
+                  "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
+                  "description": "Email address"
+                },
+                "firstName": {
+                  "description": "First name",
+                  "type": "string",
+                  "maxLength": 50
+                },
+                "lastName": {
+                  "description": "Last name",
+                  "type": "string",
+                  "maxLength": 50
+                },
+                "properties": {
+                  "description": "Contact property values to set (see directiq_list_contact_properties); properties not listed keep their value",
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 9007199254740991,
+                        "description": "Numeric contact property ID (from directiq_list_contact_properties)"
+                      },
+                      "value": {
+                        "description": "The value as text: a number for number properties, YYYY-MM-DD for date properties, null to clear",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "value"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "email"
+              ],
+              "additionalProperties": false
+            },
+            "description": "1 to 1,000 contacts; the same email more than once is imported once"
+          },
+          "tags": {
+            "description": "Tag names added to every imported contact; missing tags are created",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "updateExisting": {
+            "description": "Overwrite names and property values of contacts that already exist (default false: only add them to the list)",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "listId",
+          "contacts"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Import Contacts",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
       "name": "directiq_update_contact",
-      "description": "Update fields on an existing contact by ID, such as firstName, lastName, or email. Only the fields you pass change, and they overwrite the current values. To create a contact, use directiq_upsert_contact; to change list or tag membership, use the list and tag tools.",
+      "description": "Change an existing contact by ID: email, first or last name, status (e.g. \"unsubscribed\" or \"manually_disabled\" to stop sending to it, \"active\" to resume), or contact property values. Only the fields you pass change. Returns the updated contact. To create a contact use directiq_upsert_contact; for list or tag membership use the list and tag tools.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -166,20 +334,67 @@
             "type": "integer",
             "exclusiveMinimum": 0,
             "maximum": 9007199254740991,
-            "description": "Numeric contact ID (from directiq_list_contacts or directiq_get_contact)"
+            "description": "Numeric contact ID (from directiq_list_contacts)"
           },
-          "fields": {
-            "type": "object",
-            "propertyNames": {
-              "type": "string"
-            },
-            "additionalProperties": {},
-            "description": "Contact fields to change, e.g. {\"firstName\": \"Jamie\"}"
+          "email": {
+            "description": "New email address",
+            "type": "string",
+            "format": "email",
+            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+          },
+          "firstName": {
+            "description": "New first name",
+            "type": "string",
+            "maxLength": 50
+          },
+          "lastName": {
+            "description": "New last name",
+            "type": "string",
+            "maxLength": 50
+          },
+          "status": {
+            "description": "New status",
+            "type": "string",
+            "enum": [
+              "active",
+              "awaiting_activation",
+              "passive",
+              "manually_disabled",
+              "unsubscribed",
+              "spam_complaint",
+              "bounced"
+            ]
+          },
+          "properties": {
+            "description": "Contact property values to set (see directiq_list_contact_properties); properties not listed keep their value",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991,
+                  "description": "Numeric contact property ID (from directiq_list_contact_properties)"
+                },
+                "value": {
+                  "description": "The value as text: a number for number properties, YYYY-MM-DD for date properties, null to clear",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "value"
+              ],
+              "additionalProperties": false
+            }
           }
         },
         "required": [
-          "id",
-          "fields"
+          "id"
         ],
         "additionalProperties": false
       },
@@ -193,7 +408,7 @@
     },
     {
       "name": "directiq_delete_contact",
-      "description": "Permanently delete a contact by ID, removing it from every list and tag. This cannot be undone. Confirm with the user first; to only take a contact off one list, use directiq_remove_contact_from_list.",
+      "description": "Permanently delete a contact by ID, removing it from every list and tag. Unsubscribed, complained, and bounced addresses stay suppressed, so they are not sent campaigns if imported again. A contact that received a campaign in the current billing period can only be deleted once the next period starts (HTTP 409). This cannot be undone; confirm with the user first. To only take a contact off one list, use directiq_remove_contact_from_list.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -202,7 +417,7 @@
             "type": "integer",
             "exclusiveMinimum": 0,
             "maximum": 9007199254740991,
-            "description": "Numeric contact ID (from directiq_list_contacts or directiq_get_contact)"
+            "description": "Numeric contact ID (from directiq_list_contacts)"
           }
         },
         "required": [
@@ -219,12 +434,268 @@
       }
     },
     {
-      "name": "directiq_list_lists",
-      "description": "List every contact list in the account with its ID and name. Use to find a list ID before adding contacts, sending campaigns, or calling directiq_get_list.",
+      "name": "directiq_contact_activity",
+      "description": "List what happened to one contact, most recent first: emails sent, opened, and clicked (with the campaign or flow email), list and tag changes, bounces, and status changes. Covers the last 365 days unless occurredFrom says otherwise. Returns { data, has_more, next_page_token }; while has_more is true, call again with pageToken set to next_page_token.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
-        "properties": {},
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Numeric contact ID (from directiq_list_contacts)"
+          },
+          "type": {
+            "description": "Only activity of this type",
+            "type": "string",
+            "enum": [
+              "created",
+              "updated",
+              "deleted",
+              "added_to_list",
+              "removed_from_list",
+              "added_to_tag",
+              "removed_from_tag",
+              "sent_email",
+              "opened_email",
+              "clicked_link",
+              "soft_bounced",
+              "hard_bounced",
+              "activated",
+              "passive",
+              "awaiting_activation",
+              "manually_disabled",
+              "unsubscribed",
+              "spam_complaint"
+            ]
+          },
+          "occurredFrom": {
+            "description": "Only activity on or after this day, YYYY-MM-DD (default 365 days ago)",
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "occurredTo": {
+            "description": "Only activity on or before this day, YYYY-MM-DD",
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "limit": {
+            "description": "Results per page, 1–100 (default 25)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "pageToken": {
+            "description": "next_page_token from the previous page; keep the other arguments the same",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Contact Activity",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "directiq_contact_segments",
+      "description": "List every segment one contact matches right now, as { data: [{ id, name }] }. Each segment is evaluated, so this is slower on accounts with many segments.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Numeric contact ID (from directiq_list_contacts)"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Contact Segments",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "directiq_add_contact_note",
+      "description": "Add a private note (up to 500 characters) to a contact, e.g. a call summary, and return it with its ID. Existing notes are shown by directiq_get_contact; edit or delete one with directiq_write_request (PATCH or DELETE /contacts/{id}/notes/{note_id} in group v2).",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Numeric contact ID (from directiq_list_contacts)"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "Note text, up to 500 characters"
+          }
+        },
+        "required": [
+          "id",
+          "note"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Add Contact Note",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "directiq_list_contact_properties",
+      "description": "List the account's contact properties (custom fields such as company or birthday) with ID, name, type (text, number, date), short_code (the merge tag name), and date_format. Use the IDs to set values with directiq_update_contact or directiq_upsert_contact, or in segment rules. Returns { data, has_more, next_page_token }; while has_more is true, call again with pageToken set to next_page_token.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "type": {
+            "description": "Only properties of this type",
+            "type": "string",
+            "enum": [
+              "text",
+              "number",
+              "date"
+            ]
+          },
+          "limit": {
+            "description": "Results per page, 1–100 (default 25)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "pageToken": {
+            "description": "next_page_token from the previous page; keep the other arguments the same",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "List Contact Properties",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "directiq_create_contact_property",
+      "description": "Create a contact property (custom field) and return it with its ID and short_code. Names are unique in the account, letter case aside. Date properties need a dateFormat as offered in the Dashboard, e.g. \"MM/dd/yyyy\"; the API itself always takes and returns ISO dates.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50,
+            "description": "Property name, e.g. \"Company\""
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "text",
+              "number",
+              "date"
+            ],
+            "description": "Value type"
+          },
+          "dateFormat": {
+            "description": "Required for date properties only, e.g. \"MM/dd/yyyy\"",
+            "type": "string",
+            "maxLength": 50
+          },
+          "isPublic": {
+            "description": "The Dashboard's \"Make this field public\" setting",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "type"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Create Contact Property",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "directiq_delete_contact_property",
+      "description": "Permanently delete a contact property together with every contact's value for it. This cannot be undone; confirm with the user first.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Numeric contact property ID (from directiq_list_contact_properties)"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Delete Contact Property",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "directiq_list_lists",
+      "description": "List the account's contact lists, oldest first, with ID, name, and contact counts (total, active, inactive). Use to find a list ID before importing contacts, creating a campaign, or calling directiq_get_list. Returns { data, has_more, next_page_token }; while has_more is true, call again with pageToken set to next_page_token.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "limit": {
+            "description": "Results per page, 1–100 (default 25)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "pageToken": {
+            "description": "next_page_token from the previous page; keep the other arguments the same",
+            "type": "string",
+            "minLength": 1
+          }
+        },
         "additionalProperties": false
       },
       "annotations": {
@@ -237,7 +708,7 @@
     },
     {
       "name": "directiq_get_list",
-      "description": "Get one contact list by ID: name, created and modified dates, and total, active, and disabled contact counts. Use directiq_list_lists to find the ID. Returns an error if no list has that ID.",
+      "description": "Get one contact list by ID: name, contact counts (total, active, inactive) with when they were counted, estimated bounce rate, and created and updated dates. To see its contacts, use directiq_list_contacts with listId. Returns an error if no list has that ID.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -264,7 +735,7 @@
     },
     {
       "name": "directiq_create_list",
-      "description": "Create a new, empty contact list and return it with its new ID. Calling it twice creates two lists with the same name, so check directiq_list_lists first. Add contacts afterwards with directiq_upsert_contact or directiq_add_contact_to_list.",
+      "description": "Create an empty contact list and return it with its ID. If the account already has a list with this name, that list is returned instead, so it is safe to retry. Free-plan accounts can have up to 5 lists. Add contacts afterwards with directiq_upsert_contact or directiq_import_contacts.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -285,7 +756,7 @@
         "title": "Create Contact List",
         "readOnlyHint": false,
         "destructiveHint": false,
-        "idempotentHint": false,
+        "idempotentHint": true,
         "openWorldHint": false
       }
     },
@@ -325,7 +796,7 @@
     },
     {
       "name": "directiq_delete_list",
-      "description": "Permanently delete a contact list by ID. The contacts themselves are kept, but their membership in this list is lost. This cannot be undone; confirm with the user first.",
+      "description": "Delete a contact list by ID. Deletion runs in the background. Contacts that are on no other list are deleted with it; contacts also on other lists are kept. Contacts that received a campaign in the current billing period stay until the next period, and the list is removed once it is empty. This cannot be undone; confirm with the user first. To only take one contact off the list, use directiq_remove_contact_from_list.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -367,7 +838,7 @@
             "type": "integer",
             "exclusiveMinimum": 0,
             "maximum": 9007199254740991,
-            "description": "Numeric contact ID (from directiq_list_contacts or directiq_get_contact)"
+            "description": "Numeric contact ID (from directiq_list_contacts)"
           }
         },
         "required": [
@@ -401,7 +872,7 @@
             "type": "integer",
             "exclusiveMinimum": 0,
             "maximum": 9007199254740991,
-            "description": "Numeric contact ID (from directiq_list_contacts or directiq_get_contact)"
+            "description": "Numeric contact ID (from directiq_list_contacts)"
           }
         },
         "required": [
@@ -420,11 +891,23 @@
     },
     {
       "name": "directiq_list_segments",
-      "description": "List saved segments (rule-based groups of contacts) with their IDs and names. Returns an empty array if the account has none. Segments are managed in the DirectIQ dashboard.",
+      "description": "List saved segments (rule-based groups of contacts) with ID, name, and rules. Contacts are not counted here; use directiq_get_segment for a segment's contact count, or directiq_list_contacts with segmentId for its contacts. Returns { data, has_more, next_page_token }; while has_more is true, call again with pageToken set to next_page_token.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
-        "properties": {},
+        "properties": {
+          "limit": {
+            "description": "Results per page, 1–100 (default 25)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "pageToken": {
+            "description": "next_page_token from the previous page; keep the other arguments the same",
+            "type": "string",
+            "minLength": 1
+          }
+        },
         "additionalProperties": false
       },
       "annotations": {
@@ -436,8 +919,247 @@
       }
     },
     {
+      "name": "directiq_get_segment",
+      "description": "Get one segment by ID with its rules and how many contacts match it now (contact_count; null on very large accounts). Returns an error if no segment has that ID.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Numeric segment ID (from directiq_list_segments)"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Get Segment",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "directiq_create_segment",
+      "description": "Create a segment from rules, e.g. contacts whose email contains \"gmail.com\" and who are on list 12, and return it with its ID. Names are unique in the account, letter case aside. Rules that refer to a property, list, or tag the account lacks are rejected. Campaigns can then target the segment.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Segment name"
+          },
+          "rules": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "join": {
+                  "description": "How this rule joins the previous one (ignored on the first rule)",
+                  "type": "string",
+                  "enum": [
+                    "and",
+                    "or"
+                  ]
+                },
+                "field": {
+                  "type": "string",
+                  "enum": [
+                    "email",
+                    "first_name",
+                    "last_name",
+                    "property",
+                    "list",
+                    "tag",
+                    "quality",
+                    "status"
+                  ],
+                  "description": "What the rule checks"
+                },
+                "propertyId": {
+                  "description": "The contact property, when field is \"property\"",
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "operator": {
+                  "type": "string",
+                  "enum": [
+                    "contains",
+                    "not_contains",
+                    "equal_to",
+                    "not_equal_to",
+                    "is_empty",
+                    "is_not_empty",
+                    "less_than",
+                    "greater_than"
+                  ],
+                  "description": "How to compare"
+                },
+                "value": {
+                  "description": "What to compare with, e.g. \"gmail.com\", a list or tag ID, or a status; not used by is_empty and is_not_empty",
+                  "type": "string",
+                  "maxLength": 200
+                }
+              },
+              "required": [
+                "field",
+                "operator"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Segment rules, evaluated in order. Properties, lists, and tags are checked against the account"
+          }
+        },
+        "required": [
+          "name",
+          "rules"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Create Segment",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "directiq_update_segment",
+      "description": "Rename a segment and/or replace all of its rules, and return it. Passing rules replaces every existing rule. Campaigns sending to the segment use the new rules from then on.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Numeric segment ID (from directiq_list_segments)"
+          },
+          "name": {
+            "description": "New name",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "rules": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "join": {
+                  "description": "How this rule joins the previous one (ignored on the first rule)",
+                  "type": "string",
+                  "enum": [
+                    "and",
+                    "or"
+                  ]
+                },
+                "field": {
+                  "type": "string",
+                  "enum": [
+                    "email",
+                    "first_name",
+                    "last_name",
+                    "property",
+                    "list",
+                    "tag",
+                    "quality",
+                    "status"
+                  ],
+                  "description": "What the rule checks"
+                },
+                "propertyId": {
+                  "description": "The contact property, when field is \"property\"",
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "operator": {
+                  "type": "string",
+                  "enum": [
+                    "contains",
+                    "not_contains",
+                    "equal_to",
+                    "not_equal_to",
+                    "is_empty",
+                    "is_not_empty",
+                    "less_than",
+                    "greater_than"
+                  ],
+                  "description": "How to compare"
+                },
+                "value": {
+                  "description": "What to compare with, e.g. \"gmail.com\", a list or tag ID, or a status; not used by is_empty and is_not_empty",
+                  "type": "string",
+                  "maxLength": 200
+                }
+              },
+              "required": [
+                "field",
+                "operator"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Segment rules, evaluated in order. Properties, lists, and tags are checked against the account"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Update Segment",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "directiq_delete_segment",
+      "description": "Delete a segment. Contacts are not affected, but campaigns set to send to or exclude it lose it. This cannot be undone; confirm with the user first.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Numeric segment ID (from directiq_list_segments)"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Delete Segment",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
       "name": "directiq_list_tags",
-      "description": "List every tag in the account with its ID and name. Use to check whether a tag exists or to find its ID before renaming or deleting it.",
+      "description": "List every contact tag in the account with its ID and name. Use to check whether a tag exists or to find its ID before renaming or deleting it, or to target a campaign at tagged contacts.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -454,7 +1176,7 @@
     },
     {
       "name": "directiq_get_tag",
-      "description": "Get one tag by ID with its name and details. Use directiq_list_tags to find the ID. Returns an error if no tag has that ID.",
+      "description": "Get one contact tag by ID with its name and details. Use directiq_list_tags to find the ID. Returns an error if no tag has that ID.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -481,7 +1203,7 @@
     },
     {
       "name": "directiq_create_tag",
-      "description": "Create a new tag and return it with its ID. Check directiq_list_tags first to avoid duplicates. To tag a contact, use directiq_tag_contact, which also creates missing tags.",
+      "description": "Create a new contact tag and return it with its ID. Check directiq_list_tags first to avoid duplicates. To tag a contact, use directiq_tag_contact, which also creates missing tags.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -507,7 +1229,7 @@
     },
     {
       "name": "directiq_rename_tag",
-      "description": "Rename a tag by ID. Contacts keep the tag under its new name; the previous name is overwritten.",
+      "description": "Rename a contact tag by ID. Contacts keep the tag under its new name; the previous name is overwritten.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -540,7 +1262,7 @@
     },
     {
       "name": "directiq_delete_tag",
-      "description": "Permanently delete a tag by ID and remove it from every contact. Contacts are kept. This cannot be undone; confirm with the user first.",
+      "description": "Permanently delete a contact tag by ID and remove it from every contact. Contacts are kept. This cannot be undone; confirm with the user first.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -576,7 +1298,7 @@
             "type": "integer",
             "exclusiveMinimum": 0,
             "maximum": 9007199254740991,
-            "description": "Numeric contact ID (from directiq_list_contacts or directiq_get_contact)"
+            "description": "Numeric contact ID (from directiq_list_contacts)"
           },
           "tags": {
             "minItems": 1,
@@ -637,14 +1359,21 @@
     },
     {
       "name": "directiq_list_campaigns",
-      "description": "List email campaigns and automation flows with ID, name, type (Regular or Flow), status, subject, sender, target lists, recipient count, and scheduled send time. Returns { campaigns, nextPageToken }; pass nextPageToken back to get the next page (null means no more). Use the IDs with directiq_campaign_stats for performance.",
+      "description": "List the account's campaigns, oldest first, with ID, name, type, status, sender, recipients (list, segment, and tag IDs), subject, template, send time, and, once sending has started, totals in stats. A/B test sends and automation flow emails are not listed. Returns { data, has_more, next_page_token }; while has_more is true, call again with pageToken set to next_page_token. Use the IDs with directiq_campaign_stats or directiq_campaign_report.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
         "properties": {
-          "nextPageToken": {
-            "description": "Token from the previous page; omit for the first page",
-            "type": "string"
+          "limit": {
+            "description": "Results per page, 1–100 (default 25)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "pageToken": {
+            "description": "next_page_token from the previous page; keep the other arguments the same",
+            "type": "string",
+            "minLength": 1
           }
         },
         "additionalProperties": false
@@ -659,7 +1388,7 @@
     },
     {
       "name": "directiq_get_campaign",
-      "description": "Get one campaign by ID: name, type, status, subject, sender, target lists and segments, template ID, recipient count, and scheduled send time. For opens, clicks, and other results, use directiq_campaign_stats.",
+      "description": "Get one campaign by ID: name, type, status, archived flag, tags, sender, recipients (included and excluded lists, segments, and tags), subject, preheader, template ID, language, send time and time zone, settings, and, once it has started sending, totals in stats.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -686,7 +1415,7 @@
     },
     {
       "name": "directiq_campaign_stats",
-      "description": "Summarize how a campaign performed: counts of recipients, opens, clicks, bounces, unsubscribes, and complaints, plus open, click, bounce, and unsubscribe rates as percentages of recipients. Use directiq_campaign_report to see which contacts did what. A section that fails to load is returned as an error without failing the rest.",
+      "description": "Summarize how a campaign performed: recipients, delivered, unique and total opens and clicks, hard and soft bounces, unsubscribes, complaints, and forwards, plus open, click, bounce, unsubscribe, and complaint rates. stats is null until the campaign starts sending. Use directiq_campaign_report to see which contacts did what, and directiq_campaign_breakdown for opens or clicks by domain, link, client, device, or country.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -713,7 +1442,7 @@
     },
     {
       "name": "directiq_campaign_report",
-      "description": "List the contacts behind one campaign result, one page at a time: who received, opened, clicked, bounced, unsubscribed, or complained. Returns { totalCount, result }. Optionally filter to one email address, or for clicks, to one link. For totals and rates only, use directiq_campaign_stats.",
+      "description": "List the rows behind one campaign result, in the order they were recorded: who received it (recipients), opened it (with device, mail client, and location), clicked (one row per recipient and link), bounced (with the reason), unsubscribed, or reported it as spam (spam_complaints). Optionally filter to one email address, and for clicks to one link, for opens to one email domain, or for bounces to hard or soft. Returns { data, has_more, next_page_token }; while has_more is true, call again with pageToken set to next_page_token. For totals only, use directiq_campaign_stats.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -732,31 +1461,42 @@
               "clicks",
               "bounces",
               "unsubscribes",
-              "complaints"
+              "spam_complaints"
             ],
             "description": "Which result to list"
           },
           "email": {
-            "description": "Only return rows for this contact email",
+            "description": "Only rows for this email address",
             "type": "string",
             "format": "email",
             "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
           },
           "link": {
-            "description": "For type \"clicks\" only: only return clicks on this URL",
+            "description": "For type \"clicks\" only: only clicks on this exact URL",
             "type": "string"
           },
-          "pageNumber": {
-            "description": "1-based page number (default 1)",
-            "type": "integer",
-            "exclusiveMinimum": 0,
-            "maximum": 9007199254740991
+          "domain": {
+            "description": "For type \"opens\" only: only opens by addresses of this domain, e.g. \"gmail.com\"",
+            "type": "string"
           },
-          "pageSize": {
-            "description": "Results per page, up to 500",
+          "bounceType": {
+            "description": "For type \"bounces\" only: only hard or only soft bounces",
+            "type": "string",
+            "enum": [
+              "hard",
+              "soft"
+            ]
+          },
+          "limit": {
+            "description": "Results per page, 1–100 (default 25)",
             "type": "integer",
-            "exclusiveMinimum": 0,
-            "maximum": 500
+            "minimum": 1,
+            "maximum": 100
+          },
+          "pageToken": {
+            "description": "next_page_token from the previous page; keep the other arguments the same",
+            "type": "string",
+            "minLength": 1
           }
         },
         "required": [
@@ -774,8 +1514,511 @@
       }
     },
     {
+      "name": "directiq_campaign_breakdown",
+      "description": "Count a campaign's opens or clicks grouped by one detail, most first: by email domain (opens only), link (clicks only), mail client, device, or country. Returns { data: [{ value, count }], has_more }; has_more means more values exist beyond limit (there are no further pages).",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "campaignId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Numeric campaign ID (from directiq_list_campaigns)"
+          },
+          "by": {
+            "type": "string",
+            "enum": [
+              "domain",
+              "link",
+              "mail_client",
+              "device",
+              "country"
+            ],
+            "description": "The detail to group by"
+          },
+          "type": {
+            "description": "Count opens or clicks (default: clicks when by is \"link\", otherwise opens)",
+            "type": "string",
+            "enum": [
+              "opens",
+              "clicks"
+            ]
+          },
+          "limit": {
+            "description": "How many values to return, 1–100 (default 25)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "campaignId",
+          "by"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Campaign Breakdown",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "directiq_create_campaign",
+      "description": "Create a regular email campaign from a template and schedule it to real recipients: at sendAt, or right away when sendNow is true. Recipients are lists, segments, and contact tags, minus any excluded ones. The sender must be confirmed (see directiq_list_senders) and every list, segment, tag, and template must belong to the account. Emails real people and uses sending credits; show the user the name, sender, subject, recipients, and send time and get their confirmation before calling. Returns the campaign.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Internal campaign name"
+          },
+          "fromName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Sender name recipients see, e.g. \"Acme Store\""
+          },
+          "fromEmail": {
+            "type": "string",
+            "format": "email",
+            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
+            "description": "Sender address; must be a confirmed sender"
+          },
+          "templateId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Numeric template ID (from directiq_list_templates)"
+          },
+          "subject": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "Subject line"
+          },
+          "preheader": {
+            "description": "Preview text shown after the subject in most inboxes",
+            "type": "string",
+            "maxLength": 256
+          },
+          "listIds": {
+            "description": "Send to the contacts on these lists (from directiq_list_lists)",
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "segmentIds": {
+            "description": "Send to the contacts matching these segments (from directiq_list_segments)",
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "contactTagIds": {
+            "description": "Send to the contacts with these tags (from directiq_list_tags)",
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "excludedListIds": {
+            "description": "Skip the contacts on these lists",
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "excludedSegmentIds": {
+            "description": "Skip the contacts matching these segments",
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "excludedContactTagIds": {
+            "description": "Skip the contacts with these tags",
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "language": {
+            "default": "en",
+            "description": "Language of the unsubscribe footer, e.g. \"en\" (default)",
+            "type": "string",
+            "minLength": 1
+          },
+          "sendAt": {
+            "description": "When to send, ISO 8601 with offset, e.g. \"2026-11-03T09:00:00+01:00\"; the offset sets the time zone",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "sendNow": {
+            "description": "Set true to send immediately; required when sendAt is omitted",
+            "type": "boolean"
+          },
+          "tags": {
+            "description": "Campaign tag names for organizing campaigns; missing ones are created",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "gradualSend": {
+            "description": "Spread the send out over time",
+            "type": "boolean"
+          },
+          "googleAnalytics": {
+            "description": "Add Google Analytics tracking parameters to links",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "fromName",
+          "fromEmail",
+          "templateId",
+          "subject",
+          "language"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Create Campaign",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "directiq_list_templates",
+      "description": "List the account's email templates, oldest first, with ID, name, subject, favorite flag, and tags (no HTML). Use a template ID with directiq_create_campaign, or directiq_get_template for its HTML. Returns { data, has_more, next_page_token }; while has_more is true, call again with pageToken set to next_page_token.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "limit": {
+            "description": "Results per page, 1–100 (default 25)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "pageToken": {
+            "description": "next_page_token from the previous page; keep the other arguments the same",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "List Templates",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "directiq_get_template",
+      "description": "Get one template by ID with its name, subject, tags, and full HTML. The drag-and-drop editor design (design_json, often very large) is left out unless includeDesign is true.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Numeric template ID (from directiq_list_templates)"
+          },
+          "includeDesign": {
+            "description": "Include the drag-and-drop editor design JSON (default false)",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Get Template",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "directiq_create_template",
+      "description": "Create an HTML email template and return it with its ID, ready to use with directiq_create_campaign. The HTML is stored as in the Dashboard's HTML editor.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Template name"
+          },
+          "subject": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "Default subject line"
+          },
+          "html": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The full HTML body"
+          }
+        },
+        "required": [
+          "name",
+          "subject",
+          "html"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Create Template",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "directiq_list_senders",
+      "description": "List the account's sender addresses with ID, name, email, reply_to, is_default, and status (confirmed or pending). Only confirmed senders can be used as the \"from\" of campaigns and transactional email. Returns { data, has_more, next_page_token }; while has_more is true, call again with pageToken set to next_page_token.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "status": {
+            "description": "Only senders with this status",
+            "type": "string",
+            "enum": [
+              "confirmed",
+              "pending"
+            ]
+          },
+          "limit": {
+            "description": "Results per page, 1–100 (default 25)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "pageToken": {
+            "description": "next_page_token from the previous page; keep the other arguments the same",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "List Senders",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "directiq_add_sender",
+      "description": "Add a sender address. DirectIQ emails a confirmation code to that address and returns the sender as pending; ask the user for the code and pass it to directiq_confirm_sender before sending from it. If the account already has the address, it is returned unchanged and nothing is emailed.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "The name recipients see, e.g. \"Acme Store\""
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
+            "description": "The sender address"
+          },
+          "replyTo": {
+            "description": "Where replies go: the address itself (default) or another confirmed sender",
+            "type": "string",
+            "format": "email",
+            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+          }
+        },
+        "required": [
+          "name",
+          "email"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Add Sender",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "directiq_confirm_sender",
+      "description": "Confirm a pending sender with the code DirectIQ emailed to its address, and return the sender. Confirming an already confirmed sender succeeds too. To email a new code, use directiq_write_request with POST /senders/{id}/confirmation_code in group v2.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Numeric sender ID (from directiq_list_senders)"
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50,
+            "description": "The code from the confirmation email"
+          }
+        },
+        "required": [
+          "id",
+          "code"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Confirm Sender",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "directiq_list_domains",
+      "description": "List the account's sending domains with status (verified or pending), the DNS records each needs (with whether the last check found them), and when they were last checked. Returns { data, has_more, next_page_token }; while has_more is true, call again with pageToken set to next_page_token.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "status": {
+            "description": "Only domains with this status",
+            "type": "string",
+            "enum": [
+              "verified",
+              "pending"
+            ]
+          },
+          "limit": {
+            "description": "Results per page, 1–100 (default 25)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "pageToken": {
+            "description": "next_page_token from the previous page; keep the other arguments the same",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "List Sending Domains",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "directiq_add_domain",
+      "description": "Add a sending domain and return it with the DNS records to create at the domain's DNS provider. If the account already has the domain, it is returned unchanged. The domain stays pending until the records are added and checked with directiq_verify_domain.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "domain": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "pattern": "^(?!https?:)(?!www\\.)[^\\s/]+\\.[^\\s/]+$",
+            "description": "The domain name only, e.g. \"example.com\""
+          }
+        },
+        "required": [
+          "domain"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Add Sending Domain",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "directiq_verify_domain",
+      "description": "Check a sending domain's DNS records now and return what was found: each record says whether it was found, and the domain becomes verified once all are. DNS changes can take a while to appear, so retry later if records are still missing. Domains are also re-checked in the background.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Numeric domain ID (from directiq_list_domains)"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Verify Sending Domain",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
       "name": "directiq_send_email",
-      "description": "Send one transactional email (a receipt, confirmation, or one-to-one message) immediately. It is delivered to real recipients and cannot be recalled, and it counts toward the account’s sending plan. The from address must be a confirmed sender on the account (see directiq_account_overview). Not for bulk marketing: campaigns are sent from the DirectIQ dashboard.",
+      "description": "Send one transactional email (a receipt, confirmation, or one-to-one message) from a confirmed sender (see directiq_list_senders). It is queued at once, delivered to real recipients, cannot be recalled, and uses one credit. Returns the email with its id and status; follow delivery with directiq_get_transactional_email. Pass an idempotencyKey (e.g. a UUID) so a retry never sends twice. Not for bulk marketing: use directiq_create_campaign.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -786,6 +2029,11 @@
             "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
             "description": "Sender address; must be a confirmed sender on the account"
           },
+          "fromName": {
+            "description": "Sender display name, e.g. \"Acme Support\"",
+            "type": "string",
+            "maxLength": 200
+          },
           "to": {
             "type": "string",
             "format": "email",
@@ -795,16 +2043,13 @@
           "subject": {
             "type": "string",
             "minLength": 2,
-            "description": "Subject line, at least 2 characters"
+            "maxLength": 100,
+            "description": "Subject line, 2–100 characters"
           },
-          "content": {
+          "html": {
             "type": "string",
             "minLength": 2,
-            "description": "Message body as HTML or plain text, at least 2 characters"
-          },
-          "fromName": {
-            "description": "Sender display name, e.g. \"Acme Support\"",
-            "type": "string"
+            "description": "Message body as HTML (plain text is sent as-is)"
           },
           "cc": {
             "description": "CC recipient addresses",
@@ -823,13 +2068,52 @@
               "format": "email",
               "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
             }
+          },
+          "attachments": {
+            "description": "Files to attach",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "filename": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100,
+                  "description": "File name, e.g. \"invoice.pdf\""
+                },
+                "contentType": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 25,
+                  "description": "MIME type, e.g. \"application/pdf\""
+                },
+                "content": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "File content, base64-encoded"
+                }
+              },
+              "required": [
+                "filename",
+                "contentType",
+                "content"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "idempotencyKey": {
+            "description": "Makes retries safe: repeating a send with the same key returns the original email without sending again",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255,
+            "pattern": "^[\\x20-\\x7e]+$"
           }
         },
         "required": [
           "from",
           "to",
           "subject",
-          "content"
+          "html"
         ],
         "additionalProperties": false
       },
@@ -842,15 +2126,410 @@
       }
     },
     {
+      "name": "directiq_get_transactional_email",
+      "description": "Get a sent transactional email by ID with its status (queued, sent, failed, or blocked), when it was sent, its HTML, and what happened after: opens, clicks, and any bounce (with type and reason) or spam complaint. For each individual open or click, use directiq_read_request with /transactionals/{id}/events in group v2.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "Transactional email ID (a UUID, from directiq_send_email)"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Get Transactional Email",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "directiq_list_webhooks",
+      "description": "List the account's webhooks with ID, URL, status (active or inactive), and topics. Signing secrets are not included. Returns { data, has_more, next_page_token }; while has_more is true, call again with pageToken set to next_page_token.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "status": {
+            "description": "Only webhooks with this status",
+            "type": "string",
+            "enum": [
+              "active",
+              "inactive"
+            ]
+          },
+          "limit": {
+            "description": "Results per page, 1–100 (default 25)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "pageToken": {
+            "description": "next_page_token from the previous page; keep the other arguments the same",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "List Webhooks",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "directiq_list_webhook_topics",
+      "description": "List the event topics a webhook can subscribe to, with category and description, e.g. email.sent, email.opened, email.clicked, email.bounced, email.complaint (transactional email only) and domain.verified, domain.unverified.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "List Webhook Topics",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "directiq_create_webhook",
+      "description": "Create a webhook that POSTs events to your URL as they happen, signed with HMAC-SHA256 in the X-DirectIQ-Signature header. Subscribe to topics (see directiq_list_webhook_topics) or allTopics. The response is the only one that includes the signing secret, so tell the user to store it. Account data such as recipient addresses and email bodies is sent to that URL.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "maxLength": 2048,
+            "pattern": "^https:\\/\\/",
+            "description": "Public https:// URL that receives the events as POST requests"
+          },
+          "topics": {
+            "description": "Topics to receive, e.g. [\"email.opened\", \"email.clicked\"]",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "allTopics": {
+            "description": "Receive every topic, including topics added later",
+            "type": "boolean"
+          },
+          "secret": {
+            "type": "string",
+            "minLength": 16,
+            "maxLength": 100,
+            "description": "Signing secret, 16–100 characters; one is generated when left out on create"
+          },
+          "active": {
+            "description": "Start receiving events right away (default true)",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Create Webhook",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "directiq_update_webhook",
+      "description": "Change a webhook's URL, topics, signing secret, or status, and return it. Only the fields you pass change. Passing topics replaces them and turns allTopics off. Set active false to pause deliveries without deleting it. Deliveries already in progress finish with the previous URL and secret.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Numeric webhook ID (from directiq_list_webhooks)"
+          },
+          "url": {
+            "type": "string",
+            "maxLength": 2048,
+            "pattern": "^https:\\/\\/",
+            "description": "Public https:// URL that receives the events as POST requests"
+          },
+          "topics": {
+            "description": "Replaces the subscribed topics",
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "allTopics": {
+            "description": "true receives every topic and clears topics",
+            "type": "boolean"
+          },
+          "secret": {
+            "type": "string",
+            "minLength": 16,
+            "maxLength": 100,
+            "description": "Signing secret, 16–100 characters; one is generated when left out on create"
+          },
+          "active": {
+            "description": "false pauses deliveries; true resumes them",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Update Webhook",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "directiq_delete_webhook",
+      "description": "Delete a webhook. New events stop at once; deliveries already in progress may still arrive.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Numeric webhook ID (from directiq_list_webhooks)"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Delete Webhook",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "directiq_list_suppression_lists",
+      "description": "List the account's suppression lists (addresses that must never be emailed) with ID, name, and how many addresses each has. Returns { data, has_more, next_page_token }; while has_more is true, call again with pageToken set to next_page_token.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "limit": {
+            "description": "Results per page, 1–100 (default 25)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "pageToken": {
+            "description": "next_page_token from the previous page; keep the other arguments the same",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "List Suppression Lists",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "directiq_create_suppression_list",
+      "description": "Create an empty suppression list and return it with its ID. Add addresses with directiq_add_suppressed_emails.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50,
+            "description": "List name, 1–50 characters"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Create Suppression List",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "directiq_list_suppressed_emails",
+      "description": "List the addresses on a suppression list, oldest first, with their IDs. Pass email to check whether one address is on the list and get the ID to remove it by. Returns { data, has_more, next_page_token }; while has_more is true, call again with pageToken set to next_page_token.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Numeric suppression list ID (from directiq_list_suppression_lists)"
+          },
+          "email": {
+            "description": "Only this address, letter case aside",
+            "type": "string",
+            "minLength": 1
+          },
+          "limit": {
+            "description": "Results per page, 1–100 (default 25)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "pageToken": {
+            "description": "next_page_token from the previous page; keep the other arguments the same",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "List Suppressed Emails",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "directiq_add_suppressed_emails",
+      "description": "Add 1 to 1,000 addresses to a suppression list so they are never emailed. Addresses already on the list are left as they are, so it is safe to retry; the whole request is rejected if any address is invalid. Returns counts (received, duplicates, added, already_on_list).",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Numeric suppression list ID (from directiq_list_suppression_lists)"
+          },
+          "emails": {
+            "minItems": 1,
+            "maxItems": 1000,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "email",
+              "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+            },
+            "description": "1 to 1,000 addresses"
+          }
+        },
+        "required": [
+          "id",
+          "emails"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Add Suppressed Emails",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "directiq_remove_suppressed_email",
+      "description": "Remove one address from a suppression list by its address ID (find it with directiq_list_suppressed_emails and email). It stays suppressed if it is also on another suppression list.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Numeric suppression list ID (from directiq_list_suppression_lists)"
+          },
+          "emailId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Numeric suppressed address ID (from directiq_list_suppressed_emails)"
+          }
+        },
+        "required": [
+          "id",
+          "emailId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Remove Suppressed Email",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
       "name": "directiq_list_endpoints",
-      "description": "List known DirectIQ API operations (HTTP method, API group, path, summary). Optionally filter by a search term. Call GET operations with directiq_read_request and POST/PUT/PATCH/DELETE operations with directiq_write_request.",
+      "description": "List known DirectIQ API operations (HTTP method, API group, path, summary, and for v2 a docs link with the full request and response schema). Optionally filter by a search term or group. v2 operations (group \"v2\", https://api.directiq.com/v2) are listed first and are preferred; the legacy v1 groups (core, contacts, subscription) cover what v2 lacks, such as contact tags. Call GET operations with directiq_read_request and POST/PUT/PATCH/DELETE operations with directiq_write_request.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
         "properties": {
           "search": {
-            "description": "Optional case-insensitive filter matched against each operation path or summary",
+            "description": "Optional case-insensitive filter matched against each operation path or summary, e.g. \"webhook\"",
             "type": "string"
+          },
+          "group": {
+            "description": "Only operations in this API group: v2 (current API) or core, contacts, subscription (legacy v1)",
+            "type": "string",
+            "enum": [
+              "v2",
+              "core",
+              "contacts",
+              "subscription"
+            ]
           }
         },
         "additionalProperties": false
@@ -865,7 +2544,7 @@
     },
     {
       "name": "directiq_read_request",
-      "description": "Issue an authenticated GET request to any DirectIQ endpoint and return the JSON response. Prefer a dedicated directiq_* tool when one exists; use this for read operations without one, found with directiq_list_endpoints (e.g. segments for a contact, email client reports). Full request/response schemas for each group are in the DirectIQ API docs at https://rest.directiq.com/{group}/swagger/index.html (core, contacts, subscription).",
+      "description": "Issue an authenticated GET request to any DirectIQ endpoint and return the JSON response. Prefer a dedicated directiq_* tool when one exists; use this for read operations without one, found with directiq_list_endpoints (e.g. one suppression list, a sender, or a webhook by ID). v2 request and response schemas are documented at https://docs.directiq.com/reference/introduction (each v2 endpoint from directiq_list_endpoints links its page). v2 uses snake_case fields and pages with limit (1–100) and page_token; v1 schemas are at https://rest.directiq.com/{group}/swagger/index.html.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -873,17 +2552,18 @@
           "group": {
             "type": "string",
             "enum": [
+              "v2",
               "core",
               "contacts",
               "subscription"
             ],
-            "description": "DirectIQ API group: core, contacts, or subscription"
+            "description": "DirectIQ API group: \"v2\" for the current API at https://api.directiq.com/v2 (preferred), or a legacy v1 group: core, contacts, or subscription"
           },
           "path": {
             "type": "string",
             "minLength": 1,
             "pattern": "^\\/",
-            "description": "Endpoint path within the group, e.g. '/contact/list' or '/email/send'"
+            "description": "Endpoint path within the group as listed by directiq_list_endpoints, e.g. '/senders' or '/contacts/{id}/activity' for v2 (a leading '/v2' is optional), or '/contact/list' for v1 contacts"
           },
           "query": {
             "description": "Optional query parameters",
@@ -916,7 +2596,7 @@
     },
     {
       "name": "directiq_write_request",
-      "description": "Issue an authenticated POST, PUT, PATCH, or DELETE request to any DirectIQ endpoint. May create, modify, or permanently delete account data, including bulk operations. Prefer a dedicated directiq_* tool when one exists; use this only for operations without one, found with directiq_list_endpoints, and confirm destructive calls with the user first. Full request/response schemas for each group are in the DirectIQ API docs at https://rest.directiq.com/{group}/swagger/index.html (core, contacts, subscription).",
+      "description": "Issue an authenticated POST, PUT, PATCH, or DELETE request to any DirectIQ endpoint. May create, modify, or permanently delete account data, including bulk operations. Prefer a dedicated directiq_* tool when one exists; use this only for operations without one, found with directiq_list_endpoints, and confirm destructive calls with the user first. v2 request and response schemas are documented at https://docs.directiq.com/reference/introduction (each v2 endpoint from directiq_list_endpoints links its page). v2 uses snake_case fields and pages with limit (1–100) and page_token; v1 schemas are at https://rest.directiq.com/{group}/swagger/index.html.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -924,11 +2604,12 @@
           "group": {
             "type": "string",
             "enum": [
+              "v2",
               "core",
               "contacts",
               "subscription"
             ],
-            "description": "DirectIQ API group: core, contacts, or subscription"
+            "description": "DirectIQ API group: \"v2\" for the current API at https://api.directiq.com/v2 (preferred), or a legacy v1 group: core, contacts, or subscription"
           },
           "method": {
             "type": "string",
@@ -944,7 +2625,7 @@
             "type": "string",
             "minLength": 1,
             "pattern": "^\\/",
-            "description": "Endpoint path within the group, e.g. '/contact/list' or '/email/send'"
+            "description": "Endpoint path within the group as listed by directiq_list_endpoints, e.g. '/senders' or '/contacts/{id}/activity' for v2 (a leading '/v2' is optional), or '/contact/list' for v1 contacts"
           },
           "query": {
             "description": "Optional query parameters",
