@@ -16,9 +16,17 @@ The key was sent but DirectIQ rejected it. It may be mistyped, revoked, or from 
 
 The server only accepts `POST` on `/mcp` (stateless Streamable HTTP; no SSE stream). Make sure your client uses the **Streamable HTTP** transport, not the older SSE transport. If your client only supports stdio, use the `mcp-remote` bridge shown in the Claude Desktop setup in [clients.md](clients.md).
 
-## "Invalid pagesize" when listing contacts
+## "HTTP 406: … is not available on the DirectIQ API"
 
-`directiq_list_contacts` takes `pageSize` between 50 and 500. Leave it out to get 50 per page, and request the next `pageNumber` while `hasNextPage` is true.
+The DirectIQ API doesn't serve that endpoint yet. Flows, landing pages, subscription forms, surveys, and excluded domains are documented but not yet released; their tools will start working once DirectIQ releases them, with no update needed. For a passthrough call, also check the path with `directiq_list_endpoints`.
+
+## Campaign creation fails with "From email domain must be verified"
+
+Campaigns must be sent from a confirmed sender on a verified sending domain. Ask *"Which of my senders are on a verified domain?"*, or add and verify your domain with `directiq_add_domain` and `directiq_verify_domain`. Transactional email doesn't have this requirement.
+
+## Listing contacts or other lists
+
+List tools return `{ data, has_more, next_page_token }`. Pass `limit` (1–100, default 25), and while `has_more` is true call again with `pageToken` set to `next_page_token`.
 
 ## Sending email fails
 
@@ -29,7 +37,7 @@ The server only accepts `POST` on `/mcp` (stateless Streamable HTTP; no SSE stre
 
 ## A tool I need is missing
 
-Check the [tool reference](tools.md) first: there are dedicated tools for contacts, custom fields, lists, segments, tags, campaigns, templates, senders, domains, transactional email, webhooks, and suppression lists. If none fits, use `directiq_list_endpoints` to find the DirectIQ API operation, then call it with `directiq_read_request` (GET) or `directiq_write_request` (POST/PUT/PATCH/DELETE), using group `v2` where possible. Each v2 operation links its page in the [API reference](https://docs.directiq.com/reference/introduction).
+Check the [tool reference](tools.md) first: there are dedicated tools for contacts, custom fields, lists, segments, tags, campaigns, templates, senders, domains, transactional email, webhooks, suppression lists, excluded domains, flows, landing pages, subscription forms, and surveys. If none fits, use `directiq_list_endpoints` to find the DirectIQ API operation, then call it with `directiq_read_request` (GET) or `directiq_write_request` (POST/PUT/PATCH/DELETE), using group `v2` where possible. Each v2 operation links its page in the [API reference](https://docs.directiq.com/reference/introduction).
 
 You can also [open an issue](https://github.com/directiq/mcp/issues) to request a dedicated tool.
 

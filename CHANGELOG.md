@@ -2,6 +2,23 @@
 
 All notable changes to the DirectIQ MCP server (`https://mcp.directiq.com/mcp`) are documented here. This project follows [Semantic Versioning](https://semver.org).
 
+## [0.4.0] - 2026-12-14
+Follows the December 2026 update of the [DirectIQ API v2 docs](https://docs.directiq.com/reference/introduction) (65 → 133 operations). 96 tools; every tool now uses v2.
+
+### Added
+- Campaigns: `directiq_update_campaign`, `directiq_pause_campaign`, `directiq_schedule_campaign`, `directiq_cancel_campaign`, `directiq_duplicate_campaign`, `directiq_archive_campaign` (also unarchives), and `directiq_send_test` (a campaign or template to up to 10 addresses). `directiq_create_campaign` takes `excludedDomainIds`.
+- Templates: `directiq_update_template`, `directiq_duplicate_template`, and `directiq_delete_template`.
+- `directiq_duplicate_segment`, `directiq_list_excluded_domains`, `directiq_add_excluded_domain`, and `directiq_list_transactional_emails`. `directiq_list_contacts` filters by `tagId`.
+- Automation flows, landing pages, subscription forms, and surveys: list, get, create, publish/disable, plus form submissions and survey results and responses. These endpoints are documented but not yet live on the DirectIQ API; until they are, the tools say so.
+
+### Changed (breaking)
+- Contact tags use v2: `directiq_tag_contact` takes `contactIds` and `tagId` or `tag` (a name, created if missing); `directiq_untag_contact` takes `tagId` and `contactId`; `directiq_list_tags` is paged with contact counts.
+- `directiq_get_contact` returns property values and no longer returns notes.
+- Removing a contact from its only list deletes the contact.
+
+### Fixed
+- `directiq_write_request` returned an invalid result for responses with no body, such as any `DELETE`.
+
 ## [0.3.0] - 2026-12-12
 Moves to the new [DirectIQ API v2](https://docs.directiq.com/reference/introduction) (`https://api.directiq.com/v2`). The legacy v1 API is still used where v2 has no equivalent: contact tags, a contact by ID, renaming a list, and list membership by contact ID.
 
