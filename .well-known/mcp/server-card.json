@@ -1,7 +1,7 @@
 {
   "serverInfo": {
     "name": "directiq-mcp",
-    "version": "0.3.0"
+    "version": "0.4.0"
   },
   "authentication": {
     "required": true,
@@ -33,7 +33,7 @@
     },
     {
       "name": "directiq_list_contacts",
-      "description": "List contacts one page at a time, oldest first, with each contact's ID, email, name, status, tags, lists, and contact property values. Pass listId or segmentId for the contacts of one list or segment, status=\"active\" for the contacts campaigns are sent to, or email to look up one contact by address. Returns { data, has_more, next_page_token }; while has_more is true, call again with pageToken set to next_page_token. For counts only, use directiq_contact_count.",
+      "description": "List contacts one page at a time, oldest first, with each contact's ID, email, name, status, tags, lists, and contact property values. Pass listId, segmentId, or tagId for the contacts of one list, segment, or contact tag, status=\"active\" for the contacts campaigns are sent to, or email to look up one contact by address. Returns { data, has_more, next_page_token }; while has_more is true, call again with pageToken set to next_page_token. For counts only, use directiq_contact_count.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -46,6 +46,12 @@
           },
           "segmentId": {
             "description": "Only contacts matching this segment now",
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "tagId": {
+            "description": "Only contacts with this contact tag",
             "type": "integer",
             "exclusiveMinimum": 0,
             "maximum": 9007199254740991
@@ -64,7 +70,7 @@
             ]
           },
           "email": {
-            "description": "Only the contact with this address (letter case aside); ignored with listId or segmentId",
+            "description": "Only the contact with this address (letter case aside); ignored with listId, segmentId, or tagId",
             "type": "string",
             "format": "email",
             "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
@@ -93,7 +99,7 @@
     },
     {
       "name": "directiq_get_contact",
-      "description": "Get one contact by numeric ID with its email, name, status, dates, tags, lists, and notes (with note IDs). To find a contact by email address, use directiq_list_contacts with email. Returns an error if no contact has that ID.",
+      "description": "Get one contact by numeric ID with its email, name, status (and when it changed), tags, lists, contact property values, and created and updated dates. To find a contact by email address, use directiq_list_contacts with email; for its history, directiq_contact_activity. Returns an error if no contact has that ID.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -325,7 +331,7 @@
     },
     {
       "name": "directiq_update_contact",
-      "description": "Change an existing contact by ID: email, first or last name, status (e.g. \"unsubscribed\" or \"manually_disabled\" to stop sending to it, \"active\" to resume), or contact property values. Only the fields you pass change. Returns the updated contact. To create a contact use directiq_upsert_contact; for list or tag membership use the list and tag tools.",
+      "description": "Change an existing contact by ID: email, first or last name, status (e.g. \"unsubscribed\" or \"manually_disabled\" to stop sending to it, \"active\" to resume), or contact property values. Only the fields you pass change. Returns the updated contact. To create a contact use directiq_upsert_contact; for list or tag membership use directiq_add_contact_to_list or directiq_tag_contact.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -534,7 +540,7 @@
     },
     {
       "name": "directiq_add_contact_note",
-      "description": "Add a private note (up to 500 characters) to a contact, e.g. a call summary, and return it with its ID. Existing notes are shown by directiq_get_contact; edit or delete one with directiq_write_request (PATCH or DELETE /contacts/{id}/notes/{note_id} in group v2).",
+      "description": "Add a private note (up to 500 characters) to a contact, e.g. a call summary, and return it with its ID. Edit or delete a note with directiq_write_request (PATCH or DELETE /contacts/{id}/notes/{note_id} in group v2).",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -762,7 +768,7 @@
     },
     {
       "name": "directiq_rename_list",
-      "description": "Rename a contact list by ID. Its contacts are unchanged; the previous name is overwritten.",
+      "description": "Rename a contact list by ID and return it. Names are unique in the account; its contacts are unchanged and the previous name is overwritten.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -823,7 +829,7 @@
     },
     {
       "name": "directiq_add_contact_to_list",
-      "description": "Add an existing contact (by contact ID) to a list. Adding a contact that is already on the list has no effect. To add someone by email who may not exist yet, use directiq_upsert_contact.",
+      "description": "Add an existing contact (by contact ID) to a list. Adding a contact that is already on the list has no effect, and the contact's status is not changed. To add someone by email who may not exist yet, use directiq_upsert_contact.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -857,7 +863,7 @@
     },
     {
       "name": "directiq_remove_contact_from_list",
-      "description": "Remove a contact from one list. The contact stays in the account and on its other lists; to delete the contact entirely, use directiq_delete_contact.",
+      "description": "Take a contact off one list. If the contact is on no other list it is deleted, as when the list is deleted (refused with HTTP 409 if it received a campaign in the current billing period); check its lists with directiq_get_contact and confirm with the user first in that case. Removing a contact that is not on the list succeeds too.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -960,6 +966,7 @@
           },
           "rules": {
             "minItems": 1,
+            "maxItems": 50,
             "type": "array",
             "items": {
               "type": "object",
@@ -1018,7 +1025,7 @@
               ],
               "additionalProperties": false
             },
-            "description": "Segment rules, evaluated in order. Properties, lists, and tags are checked against the account"
+            "description": "Segment rules (up to 50), evaluated in order. Properties, lists, and tags are checked against the account"
           }
         },
         "required": [
@@ -1056,6 +1063,7 @@
           },
           "rules": {
             "minItems": 1,
+            "maxItems": 50,
             "type": "array",
             "items": {
               "type": "object",
@@ -1114,7 +1122,7 @@
               ],
               "additionalProperties": false
             },
-            "description": "Segment rules, evaluated in order. Properties, lists, and tags are checked against the account"
+            "description": "Segment rules (up to 50), evaluated in order. Properties, lists, and tags are checked against the account"
           }
         },
         "required": [
@@ -1127,6 +1135,40 @@
         "readOnlyHint": false,
         "destructiveHint": true,
         "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "directiq_duplicate_segment",
+      "description": "Copy a segment's rules into a new segment with the name given, and return the copy with its ID. The original is unchanged. Useful as a starting point before editing rules with directiq_update_segment.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Numeric segment ID (from directiq_list_segments)"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Name of the copy"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Duplicate Segment",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
         "openWorldHint": false
       }
     },
@@ -1159,15 +1201,27 @@
     },
     {
       "name": "directiq_list_tags",
-      "description": "List every contact tag in the account with its ID and name. Use to check whether a tag exists or to find its ID before renaming or deleting it, or to target a campaign at tagged contacts.",
+      "description": "List the account's contact tags, oldest first, with ID, name, and contact counts (total, active). Use to find a tag ID for directiq_tag_contact, directiq_list_contacts (tagId), or a campaign's contactTagIds. Returns { data, has_more, next_page_token }; while has_more is true, call again with pageToken set to next_page_token.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
-        "properties": {},
+        "properties": {
+          "limit": {
+            "description": "Results per page, 1–100 (default 25)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "pageToken": {
+            "description": "next_page_token from the previous page; keep the other arguments the same",
+            "type": "string",
+            "minLength": 1
+          }
+        },
         "additionalProperties": false
       },
       "annotations": {
-        "title": "List Tags",
+        "title": "List Contact Tags",
         "readOnlyHint": true,
         "destructiveHint": false,
         "idempotentHint": true,
@@ -1176,7 +1230,7 @@
     },
     {
       "name": "directiq_get_tag",
-      "description": "Get one contact tag by ID with its name and details. Use directiq_list_tags to find the ID. Returns an error if no tag has that ID.",
+      "description": "Get one contact tag by ID with its name and contact counts (total, active). Returns an error if no tag has that ID.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -1185,7 +1239,7 @@
             "type": "integer",
             "exclusiveMinimum": 0,
             "maximum": 9007199254740991,
-            "description": "Numeric tag ID (from directiq_list_tags)"
+            "description": "Numeric contact tag ID (from directiq_list_tags)"
           }
         },
         "required": [
@@ -1194,7 +1248,7 @@
         "additionalProperties": false
       },
       "annotations": {
-        "title": "Get Tag",
+        "title": "Get Contact Tag",
         "readOnlyHint": true,
         "destructiveHint": false,
         "idempotentHint": true,
@@ -1203,7 +1257,7 @@
     },
     {
       "name": "directiq_create_tag",
-      "description": "Create a new contact tag and return it with its ID. Check directiq_list_tags first to avoid duplicates. To tag a contact, use directiq_tag_contact, which also creates missing tags.",
+      "description": "Create a contact tag with no contacts and return it with its ID. If a tag with this name already exists (letter case aside), that tag is returned instead, so it is safe to retry. To tag contacts directly by tag name, use directiq_tag_contact, which also creates the tag.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -1211,6 +1265,7 @@
           "name": {
             "type": "string",
             "minLength": 1,
+            "maxLength": 100,
             "description": "Tag name"
           }
         },
@@ -1220,16 +1275,16 @@
         "additionalProperties": false
       },
       "annotations": {
-        "title": "Create Tag",
+        "title": "Create Contact Tag",
         "readOnlyHint": false,
         "destructiveHint": false,
-        "idempotentHint": false,
+        "idempotentHint": true,
         "openWorldHint": false
       }
     },
     {
       "name": "directiq_rename_tag",
-      "description": "Rename a contact tag by ID. Contacts keep the tag under its new name; the previous name is overwritten.",
+      "description": "Rename a contact tag by ID and return it. Names are unique in the account, letter case aside; tagged contacts keep the tag under its new name.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -1238,11 +1293,12 @@
             "type": "integer",
             "exclusiveMinimum": 0,
             "maximum": 9007199254740991,
-            "description": "Numeric tag ID (from directiq_list_tags)"
+            "description": "Numeric contact tag ID (from directiq_list_tags)"
           },
           "name": {
             "type": "string",
             "minLength": 1,
+            "maxLength": 100,
             "description": "New tag name"
           }
         },
@@ -1253,7 +1309,7 @@
         "additionalProperties": false
       },
       "annotations": {
-        "title": "Rename Tag",
+        "title": "Rename Contact Tag",
         "readOnlyHint": false,
         "destructiveHint": true,
         "idempotentHint": true,
@@ -1262,7 +1318,7 @@
     },
     {
       "name": "directiq_delete_tag",
-      "description": "Permanently delete a contact tag by ID and remove it from every contact. Contacts are kept. This cannot be undone; confirm with the user first.",
+      "description": "Delete a contact tag by ID and take it off every contact; the contacts stay. Campaigns set to send to or exclude it lose it. This cannot be undone; confirm with the user first.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -1271,7 +1327,7 @@
             "type": "integer",
             "exclusiveMinimum": 0,
             "maximum": 9007199254740991,
-            "description": "Numeric tag ID (from directiq_list_tags)"
+            "description": "Numeric contact tag ID (from directiq_list_tags)"
           }
         },
         "required": [
@@ -1280,7 +1336,7 @@
         "additionalProperties": false
       },
       "annotations": {
-        "title": "Delete Tag",
+        "title": "Delete Contact Tag",
         "readOnlyHint": false,
         "destructiveHint": true,
         "idempotentHint": true,
@@ -1289,35 +1345,42 @@
     },
     {
       "name": "directiq_tag_contact",
-      "description": "Apply one or more tags to a contact by contact ID. Tags that do not exist yet are created. Applying a tag the contact already has has no effect.",
+      "description": "Give a contact tag to 1 to 1,000 existing contacts (by contact ID). Name the tag with tagId, or with tag (a name), in which case it is created if missing. Contacts that already have the tag are left as they are, so it is safe to retry. The whole call is rejected if any ID is not one of the account's contacts. Returns { received, tagged, already_tagged } and the tag ID.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
         "properties": {
-          "contactId": {
+          "contactIds": {
+            "minItems": 1,
+            "maxItems": 1000,
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "description": "Contact IDs to tag (1–1,000)"
+          },
+          "tagId": {
             "type": "integer",
             "exclusiveMinimum": 0,
             "maximum": 9007199254740991,
-            "description": "Numeric contact ID (from directiq_list_contacts)"
+            "description": "Numeric contact tag ID (from directiq_list_tags)"
           },
-          "tags": {
-            "minItems": 1,
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1
-            },
-            "description": "Tag names to apply"
+          "tag": {
+            "description": "Tag name; created if the account has no tag with this name",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
           }
         },
         "required": [
-          "contactId",
-          "tags"
+          "contactIds"
         ],
         "additionalProperties": false
       },
       "annotations": {
-        "title": "Tag Contact",
+        "title": "Tag Contacts",
         "readOnlyHint": false,
         "destructiveHint": false,
         "idempotentHint": true,
@@ -1326,26 +1389,27 @@
     },
     {
       "name": "directiq_untag_contact",
-      "description": "Remove a tag from a contact, identified by the contact email and the tag name. The tag itself and the contact are kept; to delete the tag everywhere, use directiq_delete_tag.",
+      "description": "Take a contact tag off one contact; the contact and the tag itself stay. Untagging a contact that does not have the tag succeeds too. To delete the tag everywhere, use directiq_delete_tag.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
         "properties": {
-          "email": {
-            "type": "string",
-            "format": "email",
-            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
-            "description": "Contact email address"
+          "tagId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Numeric contact tag ID (from directiq_list_tags)"
           },
-          "tag": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Tag name to remove"
+          "contactId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Numeric contact ID (from directiq_list_contacts)"
           }
         },
         "required": [
-          "email",
-          "tag"
+          "tagId",
+          "contactId"
         ],
         "additionalProperties": false
       },
@@ -1353,6 +1417,62 @@
         "title": "Untag Contact",
         "readOnlyHint": false,
         "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "directiq_list_excluded_domains",
+      "description": "List the email domains the account keeps out of campaigns (e.g. competitors), with their IDs for a campaign's excludedDomainIds. Returns { data, has_more, next_page_token }; while has_more is true, call again with pageToken set to next_page_token.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "limit": {
+            "description": "Results per page, 1–100 (default 25)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "pageToken": {
+            "description": "next_page_token from the previous page; keep the other arguments the same",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "List Excluded Domains",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "directiq_add_excluded_domain",
+      "description": "Add an email domain (e.g. \"competitor.com\") that campaigns can exclude, and return it with its ID. If the account already has it, that one is returned, so it is safe to retry. Remove or change one with directiq_write_request (DELETE or PATCH /excluded_domains/{id} in group v2).",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 255,
+            "description": "The domain, e.g. \"competitor.com\""
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Add Excluded Domain",
+        "readOnlyHint": false,
+        "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": false
       }
@@ -1568,7 +1688,7 @@
     },
     {
       "name": "directiq_create_campaign",
-      "description": "Create a regular email campaign from a template and schedule it to real recipients: at sendAt, or right away when sendNow is true. Recipients are lists, segments, and contact tags, minus any excluded ones. The sender must be confirmed (see directiq_list_senders) and every list, segment, tag, and template must belong to the account. Emails real people and uses sending credits; show the user the name, sender, subject, recipients, and send time and get their confirmation before calling. Returns the campaign.",
+      "description": "Create a regular email campaign from a template and schedule it to real recipients: at sendAt, or right away when sendNow is true. Recipients are lists, segments, and contact tags, minus any excluded ones. The sender must be confirmed (see directiq_list_senders) and every list, segment, tag, and template must belong to the account. Emails real people and uses sending credits; show the user the name, sender, subject, recipients, and send time and get their confirmation before calling (directiq_send_test can send them a preview first). Returns the campaign; directiq_pause_campaign stops a scheduled send.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -1627,7 +1747,7 @@
             }
           },
           "contactTagIds": {
-            "description": "Send to the contacts with these tags (from directiq_list_tags)",
+            "description": "Send to the contacts with these contact tags (from directiq_list_tags)",
             "type": "array",
             "items": {
               "type": "integer",
@@ -1654,7 +1774,16 @@
             }
           },
           "excludedContactTagIds": {
-            "description": "Skip the contacts with these tags",
+            "description": "Skip the contacts with these contact tags",
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "excludedDomainIds": {
+            "description": "Skip addresses at these excluded domains (from directiq_list_excluded_domains)",
             "type": "array",
             "items": {
               "type": "integer",
@@ -1669,10 +1798,10 @@
             "minLength": 1
           },
           "sendAt": {
-            "description": "When to send, ISO 8601 with offset, e.g. \"2026-11-03T09:00:00+01:00\"; the offset sets the time zone",
             "type": "string",
             "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "description": "When to send, ISO 8601 with offset, e.g. \"2026-11-03T09:00:00+01:00\"; the offset sets the time zone"
           },
           "sendNow": {
             "description": "Set true to send immediately; required when sendAt is omitted",
@@ -1707,6 +1836,374 @@
       },
       "annotations": {
         "title": "Create Campaign",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "directiq_update_campaign",
+      "description": "Change a regular campaign that has not started sending (status \"ready\", i.e. scheduled, or \"paused\"): name, sender, template, subject, preheader, recipients, language, send time, tags, or settings. Only what you pass changes; for recipients, each list you pass (e.g. listIds) replaces that list and the others are kept. A scheduled campaign stays scheduled (at the new sendAt if given); a paused one stays paused until directiq_schedule_campaign. Returns the campaign. Show the user the changes first.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Numeric campaign ID (from directiq_list_campaigns)"
+          },
+          "name": {
+            "description": "New internal name",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "fromName": {
+            "description": "New sender name",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "fromEmail": {
+            "description": "New sender address; must be a confirmed sender",
+            "type": "string",
+            "format": "email",
+            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+          },
+          "templateId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Numeric template ID (from directiq_list_templates)"
+          },
+          "subject": {
+            "description": "New subject line",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "preheader": {
+            "description": "New preview text; null removes it",
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "listIds": {
+            "description": "Send to the contacts on these lists (from directiq_list_lists)",
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "segmentIds": {
+            "description": "Send to the contacts matching these segments (from directiq_list_segments)",
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "contactTagIds": {
+            "description": "Send to the contacts with these contact tags (from directiq_list_tags)",
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "excludedListIds": {
+            "description": "Skip the contacts on these lists",
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "excludedSegmentIds": {
+            "description": "Skip the contacts matching these segments",
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "excludedContactTagIds": {
+            "description": "Skip the contacts with these contact tags",
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "excludedDomainIds": {
+            "description": "Skip addresses at these excluded domains (from directiq_list_excluded_domains)",
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "language": {
+            "description": "Language of the unsubscribe footer, e.g. \"en\"",
+            "type": "string",
+            "minLength": 1
+          },
+          "sendAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "description": "When to send, ISO 8601 with offset, e.g. \"2026-11-03T09:00:00+01:00\"; the offset sets the time zone"
+          },
+          "tags": {
+            "description": "Replaces the campaign tags",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "gradualSend": {
+            "description": "Spread the send out over time",
+            "type": "boolean"
+          },
+          "googleAnalytics": {
+            "description": "Add Google Analytics tracking parameters to links",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Update Campaign",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "directiq_pause_campaign",
+      "description": "Stop a scheduled (status \"ready\") regular campaign from being sent and return it as \"paused\". Change it with directiq_update_campaign and send it later with directiq_schedule_campaign, or cancel it for good with directiq_cancel_campaign. A campaign that has started sending cannot be paused (HTTP 409).",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Numeric campaign ID (from directiq_list_campaigns)"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Pause Campaign",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "directiq_schedule_campaign",
+      "description": "Schedule a paused regular campaign (e.g. one made by directiq_duplicate_campaign) to send at sendAt, or at its current send time, or right away when that time has passed. Returns it as \"ready\". Emails real people and uses sending credits; confirm the recipients and time with the user first.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Numeric campaign ID (from directiq_list_campaigns)"
+          },
+          "sendAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "description": "When to send, ISO 8601 with offset, e.g. \"2026-11-03T09:00:00+01:00\"; the offset sets the time zone"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Schedule Campaign",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "directiq_cancel_campaign",
+      "description": "Cancel a scheduled (\"ready\") or paused campaign for good and return it as \"canceled\". A canceled campaign can never be sent; duplicate it to send the same campaign again. To stop a send but keep it editable, use directiq_pause_campaign instead. Confirm with the user first.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Numeric campaign ID (from directiq_list_campaigns)"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Cancel Campaign",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "directiq_duplicate_campaign",
+      "description": "Copy a regular campaign (recipients, content, sender, settings, and tags) under a new name and return the copy. The copy is \"paused\": nothing is sent until directiq_schedule_campaign. Change it first with directiq_update_campaign if needed.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Numeric campaign ID (from directiq_list_campaigns)"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Name of the copy"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Duplicate Campaign",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "directiq_archive_campaign",
+      "description": "Move a campaign to the archive (archived: true, the default) or take it out again (archived: false), and return it. Archiving a regular campaign that has not been sent also cancels it, and unarchiving does not undo that; confirm with the user first in that case. Reports stay available.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Numeric campaign ID (from directiq_list_campaigns)"
+          },
+          "archived": {
+            "default": true,
+            "description": "true to archive (default), false to unarchive",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "archived"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Archive Campaign",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "directiq_send_test",
+      "description": "Send a test of a campaign (campaignId) or a template (templateId) to up to 10 addresses so the user can preview it. Goes out within a minute from the campaign's sender or fromEmail (a confirmed sender, required for templates). Counts toward the account's daily test limit. Returns { accepted: true }.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "campaignId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Numeric campaign ID (from directiq_list_campaigns)"
+          },
+          "templateId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Numeric template ID (from directiq_list_templates)"
+          },
+          "to": {
+            "minItems": 1,
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "email",
+              "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+            },
+            "description": "1 to 10 addresses to send the test to"
+          },
+          "fromEmail": {
+            "description": "A confirmed sender to send from",
+            "type": "string",
+            "format": "email",
+            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+          },
+          "note": {
+            "description": "A note shown above the test email",
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "to"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Send Test Email",
         "readOnlyHint": false,
         "destructiveHint": false,
         "idempotentHint": false,
@@ -1810,6 +2307,124 @@
         "readOnlyHint": false,
         "destructiveHint": false,
         "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "directiq_update_template",
+      "description": "Change a template's name, subject, HTML, favorite flag, or archived flag; only what you pass changes. Campaigns already scheduled keep the content they were scheduled with. A drag-and-drop template needs html and designJson together (get both with directiq_get_template and includeDesign); an HTML template takes no designJson. Returns the template without its design.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Numeric template ID (from directiq_list_templates)"
+          },
+          "name": {
+            "description": "New name",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "subject": {
+            "description": "New default subject line",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "html": {
+            "description": "New full HTML body",
+            "type": "string",
+            "minLength": 1
+          },
+          "designJson": {
+            "description": "Drag-and-drop editor design, for drag-and-drop templates only",
+            "type": "string",
+            "minLength": 1
+          },
+          "isFavorite": {
+            "description": "Mark or unmark as a favorite",
+            "type": "boolean"
+          },
+          "isArchived": {
+            "description": "Archive (true) or restore (false); archive a template a campaign uses instead of deleting it",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Update Template",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "directiq_duplicate_template",
+      "description": "Copy a template's content, design, and tags into a new template with the name given, and return the copy (without its design) with its ID.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Numeric template ID (from directiq_list_templates)"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Name of the copy"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Duplicate Template",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "directiq_delete_template",
+      "description": "Permanently delete a template and its content. A template that a campaign uses cannot be deleted (HTTP 409); archive it with directiq_update_template (isArchived: true) instead. Confirm with the user first.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Numeric template ID (from directiq_list_templates)"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Delete Template",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
         "openWorldHint": false
       }
     },
@@ -2126,6 +2741,51 @@
       }
     },
     {
+      "name": "directiq_list_transactional_emails",
+      "description": "List transactional emails sent by the account, oldest first, with ID, sender, recipient, subject, status (queued, sent, failed, blocked), and created and sent times (no content). Filter by recipient address or status, e.g. status \"failed\" to find problems. For one email's content and delivery, use directiq_get_transactional_email. Returns { data, has_more, next_page_token }; while has_more is true, call again with pageToken set to next_page_token.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "to": {
+            "description": "Only emails sent to this address (letter case aside)",
+            "type": "string",
+            "format": "email",
+            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+          },
+          "status": {
+            "description": "Only emails with this status",
+            "type": "string",
+            "enum": [
+              "queued",
+              "sent",
+              "failed",
+              "blocked"
+            ]
+          },
+          "limit": {
+            "description": "Results per page, 1–100 (default 25)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "pageToken": {
+            "description": "next_page_token from the previous page; keep the other arguments the same",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "List Transactional Emails",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
       "name": "directiq_get_transactional_email",
       "description": "Get a sent transactional email by ID with its status (queued, sent, failed, or blocked), when it was sent, its HTML, and what happened after: opens, clicks, and any bounce (with type and reason) or spam complaint. For each individual open or click, use directiq_read_request with /transactionals/{id}/events in group v2.",
       "inputSchema": {
@@ -2136,7 +2796,7 @@
             "type": "string",
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-            "description": "Transactional email ID (a UUID, from directiq_send_email)"
+            "description": "Transactional email ID (a UUID, from directiq_send_email or directiq_list_transactional_emails)"
           }
         },
         "required": [
@@ -2506,6 +3166,1285 @@
         "title": "Remove Suppressed Email",
         "readOnlyHint": false,
         "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "directiq_list_flows",
+      "description": "List the account's flows (automations such as welcome series or birthday emails), oldest first, with ID, name, status (draft, live, waiting_inspection, rejected), and trigger, without their steps. Returns { data, has_more, next_page_token }; while has_more is true, call again with pageToken set to next_page_token.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "status": {
+            "description": "Only flows with this status",
+            "type": "string",
+            "enum": [
+              "draft",
+              "live",
+              "waiting_inspection",
+              "rejected"
+            ]
+          },
+          "limit": {
+            "description": "Results per page, 1–100 (default 25)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "pageToken": {
+            "description": "next_page_token from the previous page; keep the other arguments the same",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "List Flows",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "directiq_get_flow",
+      "description": "Get one flow with its trigger and steps (emails, delays, and conditions): the running version while it is live or in review, the draft otherwise.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Flow ID (a string, from directiq_list_flows)"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Get Flow",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "directiq_create_flow",
+      "description": "Create an automation flow from a trigger (contact added to a list or tag, campaign sent, survey submitted, a date property such as a birthday, or a one-off schedule) and its steps (emails from templates, and delays). It is created as a draft unless publish is true; publishing starts emailing contacts as they meet the trigger, so confirm with the user first. If it cannot be published, nothing is created and the error lists what to fix. Each email copies its template, so later template edits do not reach the flow. Returns the flow.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Flow name"
+          },
+          "from": {
+            "description": "Sender for every email that sets none",
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100,
+                "description": "Sender name"
+              },
+              "email": {
+                "type": "string",
+                "format": "email",
+                "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
+                "description": "A confirmed sender address"
+              }
+            },
+            "required": [
+              "name",
+              "email"
+            ],
+            "additionalProperties": false
+          },
+          "trigger": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "contact_added_to_list"
+                  },
+                  "listId": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991,
+                    "description": "The list"
+                  }
+                },
+                "required": [
+                  "type",
+                  "listId"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "contact_added_to_tag"
+                  },
+                  "contactTagId": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991,
+                    "description": "The contact tag"
+                  }
+                },
+                "required": [
+                  "type",
+                  "contactTagId"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "campaign_sent"
+                  },
+                  "campaignId": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991,
+                    "description": "The campaign whose recipients enter"
+                  }
+                },
+                "required": [
+                  "type",
+                  "campaignId"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "survey_submitted"
+                  },
+                  "surveyId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The survey"
+                  }
+                },
+                "required": [
+                  "type",
+                  "surveyId"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "date_property"
+                  },
+                  "field": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 50,
+                    "description": "Short code of a date contact property, e.g. \"birthday\""
+                  },
+                  "comparison": {
+                    "description": "On the date (default) or before it",
+                    "type": "string",
+                    "enum": [
+                      "same_date",
+                      "before"
+                    ]
+                  },
+                  "offsetValue": {
+                    "description": "With \"before\": how many offsetUnit before the date",
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 365
+                  },
+                  "offsetUnit": {
+                    "type": "string",
+                    "enum": [
+                      "minutes",
+                      "hours",
+                      "days",
+                      "weeks",
+                      "months"
+                    ]
+                  },
+                  "time": {
+                    "description": "Time of day it runs, HH:mm (default midnight)",
+                    "type": "string",
+                    "pattern": "^\\d{2}:\\d{2}$"
+                  },
+                  "timeZone": {
+                    "description": "IANA time zone, e.g. \"Europe/Berlin\" (default UTC)",
+                    "type": "string",
+                    "maxLength": 50
+                  },
+                  "daysOfWeek": {
+                    "description": "Only run on these days (default every day)",
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "sunday",
+                        "monday",
+                        "tuesday",
+                        "wednesday",
+                        "thursday",
+                        "friday",
+                        "saturday"
+                      ]
+                    }
+                  },
+                  "repeat": {
+                    "type": "string",
+                    "enum": [
+                      "never",
+                      "monthly",
+                      "yearly"
+                    ]
+                  }
+                },
+                "required": [
+                  "type",
+                  "field"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "custom_schedule"
+                  },
+                  "mode": {
+                    "description": "Run once when published, or once at sendAt",
+                    "type": "string",
+                    "enum": [
+                      "immediate",
+                      "later"
+                    ]
+                  },
+                  "listIds": {
+                    "description": "Lists to run for",
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "segmentIds": {
+                    "description": "Segments to run for",
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "contactTagIds": {
+                    "description": "Contact tags to run for",
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "sendAt": {
+                    "description": "When to run, ISO 8601 with offset",
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  }
+                },
+                "required": [
+                  "type"
+                ],
+                "additionalProperties": false
+              }
+            ],
+            "description": "What starts the flow for a contact; type picks the other fields"
+          },
+          "steps": {
+            "minItems": 1,
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "const": "email"
+                    },
+                    "templateId": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991,
+                      "description": "Template whose design is copied into the email"
+                    },
+                    "name": {
+                      "description": "Step label (default \"Email 1\", \"Email 2\", ...)",
+                      "type": "string",
+                      "maxLength": 100
+                    },
+                    "subject": {
+                      "description": "Subject (default: the template's); merge tags like [FIRSTNAME] work",
+                      "type": "string",
+                      "maxLength": 200
+                    },
+                    "preheader": {
+                      "type": "string",
+                      "maxLength": 100
+                    },
+                    "from": {
+                      "description": "Sender for this email (default: the flow's from)",
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100,
+                          "description": "Sender name"
+                        },
+                        "email": {
+                          "type": "string",
+                          "format": "email",
+                          "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
+                          "description": "A confirmed sender address"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "email"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "templateId"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "const": "delay"
+                    },
+                    "value": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991,
+                      "description": "How long to wait, in unit"
+                    },
+                    "unit": {
+                      "type": "string",
+                      "enum": [
+                        "minutes",
+                        "hours",
+                        "days",
+                        "weeks",
+                        "months"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "value",
+                    "unit"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "description": "The steps in order: emails and waits. Condition (if/else) steps can only be set up in the app"
+          },
+          "publish": {
+            "description": "Publish right away (default false: a draft)",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "trigger",
+          "steps"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Create Flow",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "directiq_set_flow_status",
+      "description": "Publish a flow's draft (action \"publish\": it goes live, or waiting_inspection while DirectIQ reviews the account's first sends, and starts emailing contacts) or stop a live flow (action \"disable\": back to draft). Publishing fails with the missing pieces listed by step ID. Rename or delete a flow with directiq_write_request (PATCH or DELETE /flows/{id} in group v2). Confirm publishing with the user first.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Flow ID (a string, from directiq_list_flows)"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "publish",
+              "disable"
+            ],
+            "description": "What to do"
+          }
+        },
+        "required": [
+          "id",
+          "action"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Publish or Disable Flow",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "directiq_list_landing_pages",
+      "description": "List the account's landing pages, oldest first, with ID, name, status (draft, published, unpublished, rejected), domain, and public URL, without their content. Returns { data, has_more, next_page_token }; while has_more is true, call again with pageToken set to next_page_token.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "status": {
+            "description": "Only pages with this status",
+            "type": "string",
+            "enum": [
+              "draft",
+              "published",
+              "unpublished",
+              "rejected"
+            ]
+          },
+          "limit": {
+            "description": "Results per page, 1–100 (default 25)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "pageToken": {
+            "description": "next_page_token from the previous page; keep the other arguments the same",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "List Landing Pages",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "directiq_get_landing_page",
+      "description": "Get one landing page with its status, URL, review state, and HTML. The drag-and-drop editor design (design_json) is left out unless includeDesign is true.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Numeric landing page ID (from directiq_list_landing_pages)"
+          },
+          "includeDesign": {
+            "description": "Include the editor design JSON",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Get Landing Page",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "directiq_create_landing_page",
+      "description": "Create a landing page from HTML, as a draft or, with publish true, live in the same call (publishing needs html and makes the page public; it is reviewed by DirectIQ). Without a domain it is served at https://website.directiq.io/{id}; a website domain serves one published page at a time. Returns the page with its URL.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Page name"
+          },
+          "domain": {
+            "description": "One of the account's website domains",
+            "type": "string",
+            "maxLength": 255
+          },
+          "html": {
+            "description": "The full page HTML",
+            "type": "string",
+            "minLength": 1
+          },
+          "designJson": {
+            "description": "Drag-and-drop editor design, to keep the page editable in the app",
+            "type": "string",
+            "minLength": 1
+          },
+          "publish": {
+            "description": "Publish right away (default false: a draft)",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Create Landing Page",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "directiq_update_landing_page",
+      "description": "Change a landing page's name, domain, HTML, or design; only what you pass changes. A published page is published again with the changes (and goes back into review); moved to another domain, it is taken off the old one. Returns the page.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Numeric landing page ID (from directiq_list_landing_pages)"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "domain": {
+            "description": "A website domain; null serves it at website.directiq.io",
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "html": {
+            "type": "string",
+            "minLength": 1
+          },
+          "designJson": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Update Landing Page",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "directiq_set_landing_page_published",
+      "description": "Put a landing page live at its URL (published: true; it needs HTML and is reviewed by DirectIQ) or take it offline (published: false). Delete a page with directiq_write_request (DELETE /landing_pages/{id} in group v2).",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Numeric landing page ID (from directiq_list_landing_pages)"
+          },
+          "published": {
+            "type": "boolean",
+            "description": "true to publish, false to unpublish"
+          }
+        },
+        "required": [
+          "id",
+          "published"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Publish or Unpublish Landing Page",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "directiq_list_subscription_forms",
+      "description": "List the account's website sign-up forms with ID, name, domain, the list sign-ups join, and opt-in type (single or double), without fields or embed code. Returns { data, has_more, next_page_token }; while has_more is true, call again with pageToken set to next_page_token.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "limit": {
+            "description": "Results per page, 1–100 (default 25)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "pageToken": {
+            "description": "next_page_token from the previous page; keep the other arguments the same",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "List Subscription Forms",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "directiq_get_subscription_form",
+      "description": "Get one subscription form with its settings, fields, and embed_code (the HTML snippet to paste into a website).",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Numeric subscription form ID (from directiq_list_subscription_forms)"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Get Subscription Form",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "directiq_create_subscription_form",
+      "description": "Create a website sign-up form that adds people to a list, and return it with its embed_code to paste into the site. Only name, domain, and listId are required; everything else starts as in the app's form editor. Change or delete a form with directiq_write_request (PATCH or DELETE /subscription_forms/{id} in group v2).",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50,
+            "description": "Form name"
+          },
+          "domain": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50,
+            "description": "The website domain the form is embedded on, e.g. \"example.com\""
+          },
+          "listId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "The list sign-ups join"
+          },
+          "optIn": {
+            "description": "single: added right away; double: confirm by email first",
+            "type": "string",
+            "enum": [
+              "single",
+              "double"
+            ]
+          },
+          "language": {
+            "description": "Two-letter language code, e.g. \"en\"",
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 2
+          },
+          "layout": {
+            "type": "string",
+            "enum": [
+              "inline",
+              "horizontal",
+              "vertical"
+            ]
+          },
+          "fields": {
+            "description": "The form fields in order (default: email only); replaces all fields when updating",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "field": {
+                  "type": "string",
+                  "enum": [
+                    "email",
+                    "first_name",
+                    "last_name",
+                    "property"
+                  ],
+                  "description": "What the field collects"
+                },
+                "propertyId": {
+                  "description": "The contact property, when field is \"property\"",
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100,
+                  "description": "Label shown to visitors"
+                },
+                "required": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "field",
+                "label"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "buttonText": {
+            "type": "string",
+            "maxLength": 25
+          },
+          "successMessage": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "errorMessage": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "backgroundColor": {
+            "description": "CSS color, e.g. \"#ffffff\"",
+            "type": "string"
+          },
+          "textColor": {
+            "type": "string"
+          },
+          "buttonColor": {
+            "type": "string"
+          },
+          "buttonTextColor": {
+            "type": "string"
+          },
+          "showLabels": {
+            "type": "boolean"
+          },
+          "showPlaceholders": {
+            "type": "boolean"
+          },
+          "spamProtection": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "domain",
+          "listId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Create Subscription Form",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "directiq_submit_subscription_form",
+      "description": "Sign one person up through a form, as if they filled it in on the website. A single opt-in form adds them to its list; a double opt-in form emails them a confirmation link first. Processed within a few minutes; returns { email, list_id, confirmation_required }. Only sign people up who asked to be.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Numeric subscription form ID (from directiq_list_subscription_forms)"
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
+            "description": "The person's email address"
+          },
+          "firstName": {
+            "type": "string",
+            "maxLength": 50
+          },
+          "lastName": {
+            "type": "string",
+            "maxLength": 50
+          },
+          "properties": {
+            "description": "Contact property values (see directiq_list_contact_properties)",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991,
+                  "description": "Contact property ID"
+                },
+                "value": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "value"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "id",
+          "email"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Submit Subscription Form",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "directiq_list_surveys",
+      "description": "List the account's surveys, oldest first, with ID, name, status (draft, live, disabled), and dates, without questions. Returns { data, has_more, next_page_token }; while has_more is true, call again with pageToken set to next_page_token.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "status": {
+            "description": "Only surveys with this status",
+            "type": "string",
+            "enum": [
+              "draft",
+              "live",
+              "disabled"
+            ]
+          },
+          "limit": {
+            "description": "Results per page, 1–100 (default 25)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "pageToken": {
+            "description": "next_page_token from the previous page; keep the other arguments the same",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "List Surveys",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "directiq_get_survey",
+      "description": "Get one survey as it is being edited, with its screens, theme, and questions (with IDs); has_unpublished_changes says whether that differs from what contacts see.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Survey ID (a string, from directiq_list_surveys)"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Get Survey",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "directiq_create_survey",
+      "description": "Create a survey with its questions in one call, as a draft or, with publish true, live so its link takes responses. Returns the survey with its ID. Change it later with directiq_write_request (PATCH /surveys/{id} in group v2; questions sent replace all questions, so send existing IDs to keep their answers).",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Survey name"
+          },
+          "welcome": {
+            "description": "The first screen",
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "description": {
+                "type": "string",
+                "maxLength": 1000
+              },
+              "buttonText": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 50
+              }
+            },
+            "required": [
+              "title",
+              "buttonText"
+            ],
+            "additionalProperties": false
+          },
+          "thankYou": {
+            "description": "The last screen",
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "description": {
+                "type": "string",
+                "maxLength": 1000
+              },
+              "buttonText": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 50
+              }
+            },
+            "required": [
+              "title",
+              "buttonText"
+            ],
+            "additionalProperties": false
+          },
+          "theme": {
+            "type": "object",
+            "properties": {
+              "backgroundColor": {
+                "type": "string"
+              },
+              "textColor": {
+                "type": "string"
+              },
+              "buttonColor": {
+                "type": "string"
+              },
+              "buttonTextColor": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          },
+          "questions": {
+            "description": "The questions in order; publishing needs at least one",
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "description": "Existing question ID, to keep it (and its answers) when updating",
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "text",
+                    "choice",
+                    "yes_no",
+                    "emoji",
+                    "star_rating",
+                    "number_scale"
+                  ],
+                  "description": "text: free text; choice: one of options (2–20); yes_no; emoji: three faces; star_rating: 1–5; number_scale: min to max"
+                },
+                "text": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 500,
+                  "description": "The question"
+                },
+                "required": {
+                  "description": "Must be answered to go on (default false)",
+                  "type": "boolean"
+                },
+                "options": {
+                  "description": "Answer options: required for choice; optional labels for yes_no (2) and emoji (3)",
+                  "maxItems": 20,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "description": "Existing option ID, to keep it",
+                        "type": "string"
+                      },
+                      "text": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      }
+                    },
+                    "required": [
+                      "text"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "min": {
+                  "description": "Lowest value, for number_scale",
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "max": {
+                  "description": "Highest value, for number_scale",
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "type",
+                "text"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "publish": {
+            "description": "Publish right away (default false: a draft)",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Create Survey",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "directiq_set_survey_status",
+      "description": "Publish a survey (its current edits become what contacts see, and a disabled survey opens again), disable it (its link shows a \"closed\" page; results are kept), or enable it (reopen as last published). Returns the survey.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Survey ID (a string, from directiq_list_surveys)"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "publish",
+              "disable",
+              "enable"
+            ],
+            "description": "What to do"
+          }
+        },
+        "required": [
+          "id",
+          "action"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Publish, Disable, or Enable Survey",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "directiq_survey_results",
+      "description": "Get a published survey's totals: how many were invited and responded, and per question the count and percentage per option (choice, yes_no, emoji), per value (star_rating, number_scale), or the text answers.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Survey ID (a string, from directiq_list_surveys)"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Survey Results",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "directiq_survey_responses",
+      "description": "List who opened a survey, with contact ID, email, name, and status (started, completed, abandoned); filter by part of an email address. Pass contactId instead to get that contact's answers in question order. Returns { data, has_more, next_page_token }; while has_more is true, call again with pageToken set to next_page_token.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Survey ID (a string, from directiq_list_surveys)"
+          },
+          "contactId": {
+            "description": "Return this contact's answers",
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "email": {
+            "description": "Only respondents whose address contains this text",
+            "type": "string",
+            "minLength": 1
+          },
+          "limit": {
+            "description": "Results per page, 1–100 (default 25)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "pageToken": {
+            "description": "next_page_token from the previous page; keep the other arguments the same",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Survey Responses",
+        "readOnlyHint": true,
+        "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": false
       }

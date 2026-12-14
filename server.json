@@ -2,8 +2,8 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "com.directiq.mcp/directiq",
   "title": "DirectIQ",
-  "description": "Manage DirectIQ contacts, segments, campaigns, senders, webhooks, and transactional email.",
-  "version": "0.3.0",
+  "description": "Manage DirectIQ contacts, campaigns, flows, landing pages, forms, surveys, and transactional email.",
+  "version": "0.4.0",
   "websiteUrl": "https://www.directiq.com/mcp-setup/",
   "repository": {
     "url": "https://github.com/directiq/mcp",

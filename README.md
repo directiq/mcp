@@ -5,7 +5,7 @@
 [![DirectIQ MCP connector](https://glama.ai/mcp/connectors/com.directiq.mcp/directiq/badges/score.svg)](https://glama.ai/mcp/connectors/com.directiq.mcp/directiq)
 [![mcptry](https://mcptry.com/badge/com.directiq.mcp/directiq)](https://mcptry.com/servers/com.directiq.mcp/directiq)
 
-Connect Claude, ChatGPT, Cursor, VS Code, Windsurf, and any other [Model Context Protocol](https://modelcontextprotocol.io) client to your **DirectIQ** account. Manage contacts, lists, segments, and tags, create campaigns and see how they performed, set up senders, domains, and webhooks, and send transactional email in plain language.
+Connect Claude, ChatGPT, Cursor, VS Code, Windsurf, and any other [Model Context Protocol](https://modelcontextprotocol.io) client to your **DirectIQ** account. Manage contacts, lists, segments, and tags; create, schedule, test, and analyze campaigns; build automation flows, landing pages, sign-up forms, and surveys; set up senders, domains, and webhooks; and send transactional email, all in plain language.
 
 DirectIQ is an email marketing and transactional email platform for small businesses, with fast human support and pay-as-you-go pricing. → [directiq.com](https://www.directiq.com)
 
@@ -106,7 +106,7 @@ env_http_headers = { "x-api-key" = "DIRECTIQ_API_KEY" }
 
 ## Tools
 
-63 tools, grouped by what they work on. Tools use the [DirectIQ API v2](https://docs.directiq.com/reference/introduction) and fall back to the legacy v1 API only where v2 has no equivalent (contact tags, a contact by ID, renaming a list, and list membership by contact ID). Full inputs for each tool are in the [tool reference](docs/tools.md).
+96 tools, grouped by what they work on. Every tool uses the [DirectIQ API v2](https://docs.directiq.com/reference/introduction); the legacy v1 API is only a fallback for listing all contacts if the v2 listing fails. Full inputs for each tool are in the [tool reference](docs/tools.md).
 
 List tools return a page at a time as `{ data, has_more, next_page_token }`. Pass `limit` (1–100) and, for the next page, `pageToken`.
 
@@ -115,8 +115,8 @@ List tools return a page at a time as `{ data, has_more, next_page_token }`. Pas
 | **Account** | | |
 | `directiq_account_overview` | Summarize the account: contacts by status, list and tag counts, confirmed senders, and sending domains. | read-only |
 | **Contacts** | | |
-| `directiq_list_contacts` | List contacts, optionally for one list or segment, by status, or by email address. | read-only |
-| `directiq_get_contact` | Get one contact by ID with its tags, lists, and notes. | read-only |
+| `directiq_list_contacts` | List contacts, optionally for one list, segment, or tag, by status, or by email address. | read-only |
+| `directiq_get_contact` | Get one contact by ID with its status, tags, lists, and property values. | read-only |
 | `directiq_contact_count` | Count contacts in total and by status, optionally only those created in a date range. | read-only |
 | `directiq_upsert_contact` | Add one contact to a list, creating it or updating its name and properties. | **destructive**, idempotent |
 | `directiq_import_contacts` | Import 1 to 1,000 contacts into a list in one call, with tags. | **destructive**, idempotent |
@@ -136,31 +136,46 @@ List tools return a page at a time as `{ data, has_more, next_page_token }`. Pas
 | `directiq_rename_list` | Rename a list. | **destructive**, idempotent |
 | `directiq_delete_list` | Delete a list and the contacts that are on no other list. | **destructive**, idempotent |
 | `directiq_add_contact_to_list` | Add an existing contact to a list. | write, idempotent |
-| `directiq_remove_contact_from_list` | Remove a contact from one list. | **destructive**, idempotent |
+| `directiq_remove_contact_from_list` | Take a contact off one list (deletes it if it is on no other list). | **destructive**, idempotent |
 | **Segments** | | |
 | `directiq_list_segments` | List segments with their rules. | read-only |
 | `directiq_get_segment` | Get one segment with how many contacts match it now. | read-only |
 | `directiq_create_segment` | Create a segment from rules (email, name, property, list, tag, status). | write |
 | `directiq_update_segment` | Rename a segment or replace its rules. | **destructive**, idempotent |
+| `directiq_duplicate_segment` | Copy a segment's rules into a new segment. | write |
 | `directiq_delete_segment` | Delete a segment. | **destructive**, idempotent |
 | **Contact tags** | | |
-| `directiq_list_tags` | List contact tags. | read-only |
-| `directiq_get_tag` | Get one contact tag. | read-only |
-| `directiq_create_tag` | Create a contact tag. | write |
+| `directiq_list_tags` | List contact tags with their contact counts. | read-only |
+| `directiq_get_tag` | Get one contact tag with its contact counts. | read-only |
+| `directiq_create_tag` | Create a contact tag (returns the existing one if the name is taken). | write, idempotent |
 | `directiq_rename_tag` | Rename a contact tag. | **destructive**, idempotent |
 | `directiq_delete_tag` | Delete a contact tag and remove it from every contact. | **destructive**, idempotent |
-| `directiq_tag_contact` | Apply tags to a contact, creating missing ones. | write, idempotent |
+| `directiq_tag_contact` | Tag 1 to 1,000 contacts by tag ID or name, creating the tag if missing. | write, idempotent |
 | `directiq_untag_contact` | Remove a tag from a contact. | **destructive**, idempotent |
-| **Campaigns and templates** | | |
+| **Excluded domains** | | |
+| `directiq_list_excluded_domains` | List email domains campaigns can exclude. | read-only |
+| `directiq_add_excluded_domain` | Add a domain campaigns can exclude, e.g. a competitor's. | write, idempotent |
+| **Campaigns** | | |
 | `directiq_list_campaigns` | List campaigns with status, recipients, content, and totals. | read-only |
 | `directiq_get_campaign` | Get one campaign with its settings and totals. | read-only |
 | `directiq_campaign_stats` | Summarize how a campaign performed: deliveries, opens, clicks, bounces, unsubscribes, complaints, and rates. | read-only |
 | `directiq_campaign_report` | List who received, opened, clicked, bounced, unsubscribed, or complained, with filters. | read-only |
 | `directiq_campaign_breakdown` | Count opens or clicks by email domain, link, mail client, device, or country. | read-only |
 | `directiq_create_campaign` | Create and schedule (or send now) a campaign to lists, segments, or tags. | write, open-world |
+| `directiq_update_campaign` | Change a scheduled or paused campaign; only what you pass changes. | **destructive**, idempotent, open-world |
+| `directiq_pause_campaign` | Stop a scheduled campaign from sending, keeping it editable. | write, idempotent |
+| `directiq_schedule_campaign` | Schedule a paused campaign. | write, idempotent, open-world |
+| `directiq_cancel_campaign` | Cancel a scheduled or paused campaign for good. | **destructive**, idempotent |
+| `directiq_duplicate_campaign` | Copy a campaign as a paused draft. | write |
+| `directiq_archive_campaign` | Archive or unarchive a campaign. | **destructive**, idempotent |
+| `directiq_send_test` | Send a test of a campaign or template to up to 10 addresses. | write, open-world |
+| **Templates** | | |
 | `directiq_list_templates` | List email templates. | read-only |
 | `directiq_get_template` | Get one template with its HTML. | read-only |
 | `directiq_create_template` | Create an HTML template. | write |
+| `directiq_update_template` | Change a template's name, subject, HTML, favorite, or archived flag. | **destructive**, idempotent |
+| `directiq_duplicate_template` | Copy a template. | write |
+| `directiq_delete_template` | Delete a template that no campaign uses. | **destructive**, idempotent |
 | **Senders and domains** | | |
 | `directiq_list_senders` | List sender addresses and whether each is confirmed. | read-only |
 | `directiq_add_sender` | Add a sender address; DirectIQ emails it a confirmation code. | write, idempotent, open-world |
@@ -170,6 +185,7 @@ List tools return a page at a time as `{ data, has_more, next_page_token }`. Pas
 | `directiq_verify_domain` | Check a domain's DNS records now. | write, idempotent |
 | **Transactional email** | | |
 | `directiq_send_email` | Send a transactional email, with attachments and an optional idempotency key. | write, open-world |
+| `directiq_list_transactional_emails` | List sent transactional emails by recipient or status. | read-only |
 | `directiq_get_transactional_email` | Get a sent email's delivery status, opens, clicks, bounce, or complaint. | read-only |
 | **Webhooks** | | |
 | `directiq_list_webhooks` | List webhooks. | read-only |
@@ -183,6 +199,29 @@ List tools return a page at a time as `{ data, has_more, next_page_token }`. Pas
 | `directiq_list_suppressed_emails` | List or look up addresses on a suppression list. | read-only |
 | `directiq_add_suppressed_emails` | Add 1 to 1,000 addresses to a suppression list. | write, idempotent |
 | `directiq_remove_suppressed_email` | Remove an address from a suppression list. | **destructive**, idempotent |
+| **Automation flows** | | |
+| `directiq_list_flows` | List flows (welcome series, birthday emails, follow-ups) with status and trigger. | read-only |
+| `directiq_get_flow` | Get one flow with its trigger and steps. | read-only |
+| `directiq_create_flow` | Create a flow from a trigger and email and delay steps, as a draft or live. | write, open-world |
+| `directiq_set_flow_status` | Publish a flow or disable it. | **destructive**, idempotent, open-world |
+| **Landing pages** | | |
+| `directiq_list_landing_pages` | List landing pages with status and URL. | read-only |
+| `directiq_get_landing_page` | Get one landing page with its HTML. | read-only |
+| `directiq_create_landing_page` | Create a landing page from HTML, as a draft or published. | write, open-world |
+| `directiq_update_landing_page` | Change a landing page's name, domain, or content. | **destructive**, idempotent, open-world |
+| `directiq_set_landing_page_published` | Publish or unpublish a landing page. | **destructive**, idempotent, open-world |
+| **Subscription forms** | | |
+| `directiq_list_subscription_forms` | List website sign-up forms. | read-only |
+| `directiq_get_subscription_form` | Get a form with its fields and embed code. | read-only |
+| `directiq_create_subscription_form` | Create a sign-up form for a list and get its embed code. | write |
+| `directiq_submit_subscription_form` | Sign one person up through a form (double opt-in emails them). | write, idempotent, open-world |
+| **Surveys** | | |
+| `directiq_list_surveys` | List surveys with status. | read-only |
+| `directiq_get_survey` | Get a survey with its questions. | read-only |
+| `directiq_create_survey` | Create a survey with its questions, as a draft or live. | write |
+| `directiq_set_survey_status` | Publish, disable, or re-enable a survey. | **destructive**, idempotent |
+| `directiq_survey_results` | Get a survey's totals per question. | read-only |
+| `directiq_survey_responses` | List respondents, or one contact's answers. | read-only |
 | **Any other endpoint** | | |
 | `directiq_list_endpoints` | List every known API operation, v2 first, with a docs link for each v2 operation. | read-only |
 | `directiq_read_request` | Send a GET request to any DirectIQ endpoint (v2 or v1). | read-only |
@@ -209,6 +248,9 @@ Every tool declares MCP annotations (`readOnlyHint`, `destructiveHint`, `idempot
 - "What has jamie@example.com opened and clicked this year?"
 - "Add mail.mybusiness.com as a sending domain and tell me which DNS records to create."
 - "Send a transactional email from hello@mybusiness.com to me@mybusiness.com with the subject 'Order confirmed' and a short thank-you message."
+- "Pause my scheduled 'Holiday Sale' campaign, change the subject to 'Last chance', send me a test, then schedule it for Friday 8am."
+- "Build a welcome flow for my Newsletter list: the 'Welcome' template right away, then 'Tips' two days later."
+- "Create an NPS survey asking how likely people are to recommend us, 0 to 10, and publish it."
 
 ## Security and data handling
 

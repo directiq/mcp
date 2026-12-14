@@ -1,6 +1,6 @@
 # Tool reference
 
-The DirectIQ MCP server exposes 63 tools. This page is generated from the server card at `https://mcp.directiq.com/.well-known/mcp/server-card.json` (copy: [`.well-known/mcp/server-card.json`](../.well-known/mcp/server-card.json)).
+The DirectIQ MCP server exposes 96 tools. This page is generated from the server card at `https://mcp.directiq.com/.well-known/mcp/server-card.json` (copy: [`.well-known/mcp/server-card.json`](../.well-known/mcp/server-card.json)).
 
 Each tool declares MCP annotations: `readOnlyHint`, `destructiveHint`, `idempotentHint`, and `openWorldHint`. Clients use them to auto-approve reads and ask before changes.
 
@@ -18,14 +18,15 @@ No arguments.
 
 **List Contacts** · read-only
 
-List contacts one page at a time, oldest first, with each contact's ID, email, name, status, tags, lists, and contact property values. Pass listId or segmentId for the contacts of one list or segment, status="active" for the contacts campaigns are sent to, or email to look up one contact by address. Returns { data, has_more, next_page_token }; while has_more is true, call again with pageToken set to next_page_token. For counts only, use directiq_contact_count.
+List contacts one page at a time, oldest first, with each contact's ID, email, name, status, tags, lists, and contact property values. Pass listId, segmentId, or tagId for the contacts of one list, segment, or contact tag, status="active" for the contacts campaigns are sent to, or email to look up one contact by address. Returns { data, has_more, next_page_token }; while has_more is true, call again with pageToken set to next_page_token. For counts only, use directiq_contact_count.
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
 | `listId` | integer | no | Only contacts on this list (from directiq_list_lists) |
 | `segmentId` | integer | no | Only contacts matching this segment now |
+| `tagId` | integer | no | Only contacts with this contact tag |
 | `status` | string: `active`, `awaiting_activation`, `passive`, `manually_disabled`, `unsubscribed`, `spam_complaint`, `bounced` | no | Only contacts with this status |
-| `email` | string (email) | no | Only the contact with this address (letter case aside); ignored with listId or segmentId |
+| `email` | string (email) | no | Only the contact with this address (letter case aside); ignored with listId, segmentId, or tagId |
 | `limit` | integer (min 1, max 100) | no | Results per page, 1–100 (default 25) |
 | `pageToken` | string | no | next_page_token from the previous page; keep the other arguments the same |
 
@@ -33,7 +34,7 @@ List contacts one page at a time, oldest first, with each contact's ID, email, n
 
 **Get Contact** · read-only
 
-Get one contact by numeric ID with its email, name, status, dates, tags, lists, and notes (with note IDs). To find a contact by email address, use directiq_list_contacts with email. Returns an error if no contact has that ID.
+Get one contact by numeric ID with its email, name, status (and when it changed), tags, lists, contact property values, and created and updated dates. To find a contact by email address, use directiq_list_contacts with email; for its history, directiq_contact_activity. Returns an error if no contact has that ID.
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
@@ -82,7 +83,7 @@ Import 1 to 1,000 contacts into a list in one call. New addresses become active 
 
 **Update Contact** · **destructive**, idempotent
 
-Change an existing contact by ID: email, first or last name, status (e.g. "unsubscribed" or "manually_disabled" to stop sending to it, "active" to resume), or contact property values. Only the fields you pass change. Returns the updated contact. To create a contact use directiq_upsert_contact; for list or tag membership use the list and tag tools.
+Change an existing contact by ID: email, first or last name, status (e.g. "unsubscribed" or "manually_disabled" to stop sending to it, "active" to resume), or contact property values. Only the fields you pass change. Returns the updated contact. To create a contact use directiq_upsert_contact; for list or tag membership use directiq_add_contact_to_list or directiq_tag_contact.
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
@@ -132,7 +133,7 @@ List every segment one contact matches right now, as { data: [{ id, name }] }. E
 
 **Add Contact Note** · write
 
-Add a private note (up to 500 characters) to a contact, e.g. a call summary, and return it with its ID. Existing notes are shown by directiq_get_contact; edit or delete one with directiq_write_request (PATCH or DELETE /contacts/{id}/notes/{note_id} in group v2).
+Add a private note (up to 500 characters) to a contact, e.g. a call summary, and return it with its ID. Edit or delete a note with directiq_write_request (PATCH or DELETE /contacts/{id}/notes/{note_id} in group v2).
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
@@ -209,7 +210,7 @@ Create an empty contact list and return it with its ID. If the account already h
 
 **Rename Contact List** · **destructive**, idempotent
 
-Rename a contact list by ID. Its contacts are unchanged; the previous name is overwritten.
+Rename a contact list by ID and return it. Names are unique in the account; its contacts are unchanged and the previous name is overwritten.
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
@@ -230,7 +231,7 @@ Delete a contact list by ID. Deletion runs in the background. Contacts that are 
 
 **Add Contact to List** · write, idempotent
 
-Add an existing contact (by contact ID) to a list. Adding a contact that is already on the list has no effect. To add someone by email who may not exist yet, use directiq_upsert_contact.
+Add an existing contact (by contact ID) to a list. Adding a contact that is already on the list has no effect, and the contact's status is not changed. To add someone by email who may not exist yet, use directiq_upsert_contact.
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
@@ -241,7 +242,7 @@ Add an existing contact (by contact ID) to a list. Adding a contact that is alre
 
 **Remove Contact from List** · **destructive**, idempotent
 
-Remove a contact from one list. The contact stays in the account and on its other lists; to delete the contact entirely, use directiq_delete_contact.
+Take a contact off one list. If the contact is on no other list it is deleted, as when the list is deleted (refused with HTTP 409 if it received a campaign in the current billing period); check its lists with directiq_get_contact and confirm with the user first in that case. Removing a contact that is not on the list succeeds too.
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
@@ -278,7 +279,7 @@ Create a segment from rules, e.g. contacts whose email contains "gmail.com" and 
 | Argument | Type | Required | Description |
 |---|---|---|---|
 | `name` | string | yes | Segment name |
-| `rules` | array of objects | yes | Segment rules, evaluated in order. Properties, lists, and tags are checked against the account |
+| `rules` | array of objects (max 50 items) | yes | Segment rules (up to 50), evaluated in order. Properties, lists, and tags are checked against the account |
 
 ## `directiq_update_segment`
 
@@ -290,7 +291,18 @@ Rename a segment and/or replace all of its rules, and return it. Passing rules r
 |---|---|---|---|
 | `id` | integer | yes | Numeric segment ID (from directiq_list_segments) |
 | `name` | string | no | New name |
-| `rules` | array of objects | no | Segment rules, evaluated in order. Properties, lists, and tags are checked against the account |
+| `rules` | array of objects (max 50 items) | no | Segment rules (up to 50), evaluated in order. Properties, lists, and tags are checked against the account |
+
+## `directiq_duplicate_segment`
+
+**Duplicate Segment** · write
+
+Copy a segment's rules into a new segment with the name given, and return the copy with its ID. The original is unchanged. Useful as a starting point before editing rules with directiq_update_segment.
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `id` | integer | yes | Numeric segment ID (from directiq_list_segments) |
+| `name` | string | yes | Name of the copy |
 
 ## `directiq_delete_segment`
 
@@ -304,27 +316,30 @@ Delete a segment. Contacts are not affected, but campaigns set to send to or exc
 
 ## `directiq_list_tags`
 
-**List Tags** · read-only
+**List Contact Tags** · read-only
 
-List every contact tag in the account with its ID and name. Use to check whether a tag exists or to find its ID before renaming or deleting it, or to target a campaign at tagged contacts.
-
-No arguments.
-
-## `directiq_get_tag`
-
-**Get Tag** · read-only
-
-Get one contact tag by ID with its name and details. Use directiq_list_tags to find the ID. Returns an error if no tag has that ID.
+List the account's contact tags, oldest first, with ID, name, and contact counts (total, active). Use to find a tag ID for directiq_tag_contact, directiq_list_contacts (tagId), or a campaign's contactTagIds. Returns { data, has_more, next_page_token }; while has_more is true, call again with pageToken set to next_page_token.
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
-| `id` | integer | yes | Numeric tag ID (from directiq_list_tags) |
+| `limit` | integer (min 1, max 100) | no | Results per page, 1–100 (default 25) |
+| `pageToken` | string | no | next_page_token from the previous page; keep the other arguments the same |
+
+## `directiq_get_tag`
+
+**Get Contact Tag** · read-only
+
+Get one contact tag by ID with its name and contact counts (total, active). Returns an error if no tag has that ID.
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `id` | integer | yes | Numeric contact tag ID (from directiq_list_tags) |
 
 ## `directiq_create_tag`
 
-**Create Tag** · write
+**Create Contact Tag** · write, idempotent
 
-Create a new contact tag and return it with its ID. Check directiq_list_tags first to avoid duplicates. To tag a contact, use directiq_tag_contact, which also creates missing tags.
+Create a contact tag with no contacts and return it with its ID. If a tag with this name already exists (letter case aside), that tag is returned instead, so it is safe to retry. To tag contacts directly by tag name, use directiq_tag_contact, which also creates the tag.
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
@@ -332,46 +347,68 @@ Create a new contact tag and return it with its ID. Check directiq_list_tags fir
 
 ## `directiq_rename_tag`
 
-**Rename Tag** · **destructive**, idempotent
+**Rename Contact Tag** · **destructive**, idempotent
 
-Rename a contact tag by ID. Contacts keep the tag under its new name; the previous name is overwritten.
+Rename a contact tag by ID and return it. Names are unique in the account, letter case aside; tagged contacts keep the tag under its new name.
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
-| `id` | integer | yes | Numeric tag ID (from directiq_list_tags) |
+| `id` | integer | yes | Numeric contact tag ID (from directiq_list_tags) |
 | `name` | string | yes | New tag name |
 
 ## `directiq_delete_tag`
 
-**Delete Tag** · **destructive**, idempotent
+**Delete Contact Tag** · **destructive**, idempotent
 
-Permanently delete a contact tag by ID and remove it from every contact. Contacts are kept. This cannot be undone; confirm with the user first.
+Delete a contact tag by ID and take it off every contact; the contacts stay. Campaigns set to send to or exclude it lose it. This cannot be undone; confirm with the user first.
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
-| `id` | integer | yes | Numeric tag ID (from directiq_list_tags) |
+| `id` | integer | yes | Numeric contact tag ID (from directiq_list_tags) |
 
 ## `directiq_tag_contact`
 
-**Tag Contact** · write, idempotent
+**Tag Contacts** · write, idempotent
 
-Apply one or more tags to a contact by contact ID. Tags that do not exist yet are created. Applying a tag the contact already has has no effect.
+Give a contact tag to 1 to 1,000 existing contacts (by contact ID). Name the tag with tagId, or with tag (a name), in which case it is created if missing. Contacts that already have the tag are left as they are, so it is safe to retry. The whole call is rejected if any ID is not one of the account's contacts. Returns { received, tagged, already_tagged } and the tag ID.
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
-| `contactId` | integer | yes | Numeric contact ID (from directiq_list_contacts) |
-| `tags` | array of strings | yes | Tag names to apply |
+| `contactIds` | array of integers (max 1000 items) | yes | Contact IDs to tag (1–1,000) |
+| `tagId` | integer | no | Numeric contact tag ID (from directiq_list_tags) |
+| `tag` | string | no | Tag name; created if the account has no tag with this name |
 
 ## `directiq_untag_contact`
 
 **Untag Contact** · **destructive**, idempotent
 
-Remove a tag from a contact, identified by the contact email and the tag name. The tag itself and the contact are kept; to delete the tag everywhere, use directiq_delete_tag.
+Take a contact tag off one contact; the contact and the tag itself stay. Untagging a contact that does not have the tag succeeds too. To delete the tag everywhere, use directiq_delete_tag.
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
-| `email` | string (email) | yes | Contact email address |
-| `tag` | string | yes | Tag name to remove |
+| `tagId` | integer | yes | Numeric contact tag ID (from directiq_list_tags) |
+| `contactId` | integer | yes | Numeric contact ID (from directiq_list_contacts) |
+
+## `directiq_list_excluded_domains`
+
+**List Excluded Domains** · read-only
+
+List the email domains the account keeps out of campaigns (e.g. competitors), with their IDs for a campaign's excludedDomainIds. Returns { data, has_more, next_page_token }; while has_more is true, call again with pageToken set to next_page_token.
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `limit` | integer (min 1, max 100) | no | Results per page, 1–100 (default 25) |
+| `pageToken` | string | no | next_page_token from the previous page; keep the other arguments the same |
+
+## `directiq_add_excluded_domain`
+
+**Add Excluded Domain** · write, idempotent
+
+Add an email domain (e.g. "competitor.com") that campaigns can exclude, and return it with its ID. If the account already has it, that one is returned, so it is safe to retry. Remove or change one with directiq_write_request (DELETE or PATCH /excluded_domains/{id} in group v2).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | yes | The domain, e.g. "competitor.com" |
 
 ## `directiq_list_campaigns`
 
@@ -438,7 +475,7 @@ Count a campaign's opens or clicks grouped by one detail, most first: by email d
 
 **Create Campaign** · write, open-world
 
-Create a regular email campaign from a template and schedule it to real recipients: at sendAt, or right away when sendNow is true. Recipients are lists, segments, and contact tags, minus any excluded ones. The sender must be confirmed (see directiq_list_senders) and every list, segment, tag, and template must belong to the account. Emails real people and uses sending credits; show the user the name, sender, subject, recipients, and send time and get their confirmation before calling. Returns the campaign.
+Create a regular email campaign from a template and schedule it to real recipients: at sendAt, or right away when sendNow is true. Recipients are lists, segments, and contact tags, minus any excluded ones. The sender must be confirmed (see directiq_list_senders) and every list, segment, tag, and template must belong to the account. Emails real people and uses sending credits; show the user the name, sender, subject, recipients, and send time and get their confirmation before calling (directiq_send_test can send them a preview first). Returns the campaign; directiq_pause_campaign stops a scheduled send.
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
@@ -450,16 +487,112 @@ Create a regular email campaign from a template and schedule it to real recipien
 | `preheader` | string | no | Preview text shown after the subject in most inboxes |
 | `listIds` | array of integers | no | Send to the contacts on these lists (from directiq_list_lists) |
 | `segmentIds` | array of integers | no | Send to the contacts matching these segments (from directiq_list_segments) |
-| `contactTagIds` | array of integers | no | Send to the contacts with these tags (from directiq_list_tags) |
+| `contactTagIds` | array of integers | no | Send to the contacts with these contact tags (from directiq_list_tags) |
 | `excludedListIds` | array of integers | no | Skip the contacts on these lists |
 | `excludedSegmentIds` | array of integers | no | Skip the contacts matching these segments |
-| `excludedContactTagIds` | array of integers | no | Skip the contacts with these tags |
+| `excludedContactTagIds` | array of integers | no | Skip the contacts with these contact tags |
+| `excludedDomainIds` | array of integers | no | Skip addresses at these excluded domains (from directiq_list_excluded_domains) |
 | `language` | string | yes | Language of the unsubscribe footer, e.g. "en" (default) |
 | `sendAt` | string (date-time) | no | When to send, ISO 8601 with offset, e.g. "2026-11-03T09:00:00+01:00"; the offset sets the time zone |
 | `sendNow` | boolean | no | Set true to send immediately; required when sendAt is omitted |
 | `tags` | array of strings | no | Campaign tag names for organizing campaigns; missing ones are created |
 | `gradualSend` | boolean | no | Spread the send out over time |
 | `googleAnalytics` | boolean | no | Add Google Analytics tracking parameters to links |
+
+## `directiq_update_campaign`
+
+**Update Campaign** · **destructive**, idempotent, open-world
+
+Change a regular campaign that has not started sending (status "ready", i.e. scheduled, or "paused"): name, sender, template, subject, preheader, recipients, language, send time, tags, or settings. Only what you pass changes; for recipients, each list you pass (e.g. listIds) replaces that list and the others are kept. A scheduled campaign stays scheduled (at the new sendAt if given); a paused one stays paused until directiq_schedule_campaign. Returns the campaign. Show the user the changes first.
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `id` | integer | yes | Numeric campaign ID (from directiq_list_campaigns) |
+| `name` | string | no | New internal name |
+| `fromName` | string | no | New sender name |
+| `fromEmail` | string (email) | no | New sender address; must be a confirmed sender |
+| `templateId` | integer | no | Numeric template ID (from directiq_list_templates) |
+| `subject` | string | no | New subject line |
+| `preheader` | string or null | no | New preview text; null removes it |
+| `listIds` | array of integers | no | Send to the contacts on these lists (from directiq_list_lists) |
+| `segmentIds` | array of integers | no | Send to the contacts matching these segments (from directiq_list_segments) |
+| `contactTagIds` | array of integers | no | Send to the contacts with these contact tags (from directiq_list_tags) |
+| `excludedListIds` | array of integers | no | Skip the contacts on these lists |
+| `excludedSegmentIds` | array of integers | no | Skip the contacts matching these segments |
+| `excludedContactTagIds` | array of integers | no | Skip the contacts with these contact tags |
+| `excludedDomainIds` | array of integers | no | Skip addresses at these excluded domains (from directiq_list_excluded_domains) |
+| `language` | string | no | Language of the unsubscribe footer, e.g. "en" |
+| `sendAt` | string (date-time) | no | When to send, ISO 8601 with offset, e.g. "2026-11-03T09:00:00+01:00"; the offset sets the time zone |
+| `tags` | array of strings | no | Replaces the campaign tags |
+| `gradualSend` | boolean | no | Spread the send out over time |
+| `googleAnalytics` | boolean | no | Add Google Analytics tracking parameters to links |
+
+## `directiq_pause_campaign`
+
+**Pause Campaign** · write, idempotent
+
+Stop a scheduled (status "ready") regular campaign from being sent and return it as "paused". Change it with directiq_update_campaign and send it later with directiq_schedule_campaign, or cancel it for good with directiq_cancel_campaign. A campaign that has started sending cannot be paused (HTTP 409).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `id` | integer | yes | Numeric campaign ID (from directiq_list_campaigns) |
+
+## `directiq_schedule_campaign`
+
+**Schedule Campaign** · write, idempotent, open-world
+
+Schedule a paused regular campaign (e.g. one made by directiq_duplicate_campaign) to send at sendAt, or at its current send time, or right away when that time has passed. Returns it as "ready". Emails real people and uses sending credits; confirm the recipients and time with the user first.
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `id` | integer | yes | Numeric campaign ID (from directiq_list_campaigns) |
+| `sendAt` | string (date-time) | no | When to send, ISO 8601 with offset, e.g. "2026-11-03T09:00:00+01:00"; the offset sets the time zone |
+
+## `directiq_cancel_campaign`
+
+**Cancel Campaign** · **destructive**, idempotent
+
+Cancel a scheduled ("ready") or paused campaign for good and return it as "canceled". A canceled campaign can never be sent; duplicate it to send the same campaign again. To stop a send but keep it editable, use directiq_pause_campaign instead. Confirm with the user first.
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `id` | integer | yes | Numeric campaign ID (from directiq_list_campaigns) |
+
+## `directiq_duplicate_campaign`
+
+**Duplicate Campaign** · write
+
+Copy a regular campaign (recipients, content, sender, settings, and tags) under a new name and return the copy. The copy is "paused": nothing is sent until directiq_schedule_campaign. Change it first with directiq_update_campaign if needed.
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `id` | integer | yes | Numeric campaign ID (from directiq_list_campaigns) |
+| `name` | string | yes | Name of the copy |
+
+## `directiq_archive_campaign`
+
+**Archive Campaign** · **destructive**, idempotent
+
+Move a campaign to the archive (archived: true, the default) or take it out again (archived: false), and return it. Archiving a regular campaign that has not been sent also cancels it, and unarchiving does not undo that; confirm with the user first in that case. Reports stay available.
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `id` | integer | yes | Numeric campaign ID (from directiq_list_campaigns) |
+| `archived` | boolean | yes | true to archive (default), false to unarchive |
+
+## `directiq_send_test`
+
+**Send Test Email** · write, open-world
+
+Send a test of a campaign (campaignId) or a template (templateId) to up to 10 addresses so the user can preview it. Goes out within a minute from the campaign's sender or fromEmail (a confirmed sender, required for templates). Counts toward the account's daily test limit. Returns { accepted: true }.
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `campaignId` | integer | no | Numeric campaign ID (from directiq_list_campaigns) |
+| `templateId` | integer | no | Numeric template ID (from directiq_list_templates) |
+| `to` | array of strings (max 10 items) | yes | 1 to 10 addresses to send the test to |
+| `fromEmail` | string (email) | no | A confirmed sender to send from |
+| `note` | string | no | A note shown above the test email |
 
 ## `directiq_list_templates`
 
@@ -494,6 +627,43 @@ Create an HTML email template and return it with its ID, ready to use with direc
 | `name` | string | yes | Template name |
 | `subject` | string | yes | Default subject line |
 | `html` | string | yes | The full HTML body |
+
+## `directiq_update_template`
+
+**Update Template** · **destructive**, idempotent
+
+Change a template's name, subject, HTML, favorite flag, or archived flag; only what you pass changes. Campaigns already scheduled keep the content they were scheduled with. A drag-and-drop template needs html and designJson together (get both with directiq_get_template and includeDesign); an HTML template takes no designJson. Returns the template without its design.
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `id` | integer | yes | Numeric template ID (from directiq_list_templates) |
+| `name` | string | no | New name |
+| `subject` | string | no | New default subject line |
+| `html` | string | no | New full HTML body |
+| `designJson` | string | no | Drag-and-drop editor design, for drag-and-drop templates only |
+| `isFavorite` | boolean | no | Mark or unmark as a favorite |
+| `isArchived` | boolean | no | Archive (true) or restore (false); archive a template a campaign uses instead of deleting it |
+
+## `directiq_duplicate_template`
+
+**Duplicate Template** · write
+
+Copy a template's content, design, and tags into a new template with the name given, and return the copy (without its design) with its ID.
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `id` | integer | yes | Numeric template ID (from directiq_list_templates) |
+| `name` | string | yes | Name of the copy |
+
+## `directiq_delete_template`
+
+**Delete Template** · **destructive**, idempotent
+
+Permanently delete a template and its content. A template that a campaign uses cannot be deleted (HTTP 409); archive it with directiq_update_template (isArchived: true) instead. Confirm with the user first.
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `id` | integer | yes | Numeric template ID (from directiq_list_templates) |
 
 ## `directiq_list_senders`
 
@@ -580,6 +750,19 @@ Send one transactional email (a receipt, confirmation, or one-to-one message) fr
 | `attachments` | array of objects | no | Files to attach |
 | `idempotencyKey` | string | no | Makes retries safe: repeating a send with the same key returns the original email without sending again |
 
+## `directiq_list_transactional_emails`
+
+**List Transactional Emails** · read-only
+
+List transactional emails sent by the account, oldest first, with ID, sender, recipient, subject, status (queued, sent, failed, blocked), and created and sent times (no content). Filter by recipient address or status, e.g. status "failed" to find problems. For one email's content and delivery, use directiq_get_transactional_email. Returns { data, has_more, next_page_token }; while has_more is true, call again with pageToken set to next_page_token.
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `to` | string (email) | no | Only emails sent to this address (letter case aside) |
+| `status` | string: `queued`, `sent`, `failed`, `blocked` | no | Only emails with this status |
+| `limit` | integer (min 1, max 100) | no | Results per page, 1–100 (default 25) |
+| `pageToken` | string | no | next_page_token from the previous page; keep the other arguments the same |
+
 ## `directiq_get_transactional_email`
 
 **Get Transactional Email** · read-only
@@ -588,7 +771,7 @@ Get a sent transactional email by ID with its status (queued, sent, failed, or b
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
-| `id` | string (uuid) | yes | Transactional email ID (a UUID, from directiq_send_email) |
+| `id` | string (uuid) | yes | Transactional email ID (a UUID, from directiq_send_email or directiq_list_transactional_emails) |
 
 ## `directiq_list_webhooks`
 
@@ -704,6 +887,248 @@ Remove one address from a suppression list by its address ID (find it with direc
 |---|---|---|---|
 | `id` | integer | yes | Numeric suppression list ID (from directiq_list_suppression_lists) |
 | `emailId` | integer | yes | Numeric suppressed address ID (from directiq_list_suppressed_emails) |
+
+## `directiq_list_flows`
+
+**List Flows** · read-only
+
+List the account's flows (automations such as welcome series or birthday emails), oldest first, with ID, name, status (draft, live, waiting_inspection, rejected), and trigger, without their steps. Returns { data, has_more, next_page_token }; while has_more is true, call again with pageToken set to next_page_token.
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `status` | string: `draft`, `live`, `waiting_inspection`, `rejected` | no | Only flows with this status |
+| `limit` | integer (min 1, max 100) | no | Results per page, 1–100 (default 25) |
+| `pageToken` | string | no | next_page_token from the previous page; keep the other arguments the same |
+
+## `directiq_get_flow`
+
+**Get Flow** · read-only
+
+Get one flow with its trigger and steps (emails, delays, and conditions): the running version while it is live or in review, the draft otherwise.
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes | Flow ID (a string, from directiq_list_flows) |
+
+## `directiq_create_flow`
+
+**Create Flow** · write, open-world
+
+Create an automation flow from a trigger (contact added to a list or tag, campaign sent, survey submitted, a date property such as a birthday, or a one-off schedule) and its steps (emails from templates, and delays). It is created as a draft unless publish is true; publishing starts emailing contacts as they meet the trigger, so confirm with the user first. If it cannot be published, nothing is created and the error lists what to fix. Each email copies its template, so later template edits do not reach the flow. Returns the flow.
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | yes | Flow name |
+| `from` | object | no | Sender for every email that sets none |
+| `trigger` | object (one of several shapes) | yes | What starts the flow for a contact; type picks the other fields |
+| `steps` | array of objects (max 50 items) | yes | The steps in order: emails and waits. Condition (if/else) steps can only be set up in the app |
+| `publish` | boolean | no | Publish right away (default false: a draft) |
+
+## `directiq_set_flow_status`
+
+**Publish or Disable Flow** · **destructive**, idempotent, open-world
+
+Publish a flow's draft (action "publish": it goes live, or waiting_inspection while DirectIQ reviews the account's first sends, and starts emailing contacts) or stop a live flow (action "disable": back to draft). Publishing fails with the missing pieces listed by step ID. Rename or delete a flow with directiq_write_request (PATCH or DELETE /flows/{id} in group v2). Confirm publishing with the user first.
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes | Flow ID (a string, from directiq_list_flows) |
+| `action` | string: `publish`, `disable` | yes | What to do |
+
+## `directiq_list_landing_pages`
+
+**List Landing Pages** · read-only
+
+List the account's landing pages, oldest first, with ID, name, status (draft, published, unpublished, rejected), domain, and public URL, without their content. Returns { data, has_more, next_page_token }; while has_more is true, call again with pageToken set to next_page_token.
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `status` | string: `draft`, `published`, `unpublished`, `rejected` | no | Only pages with this status |
+| `limit` | integer (min 1, max 100) | no | Results per page, 1–100 (default 25) |
+| `pageToken` | string | no | next_page_token from the previous page; keep the other arguments the same |
+
+## `directiq_get_landing_page`
+
+**Get Landing Page** · read-only
+
+Get one landing page with its status, URL, review state, and HTML. The drag-and-drop editor design (design_json) is left out unless includeDesign is true.
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `id` | integer | yes | Numeric landing page ID (from directiq_list_landing_pages) |
+| `includeDesign` | boolean | no | Include the editor design JSON |
+
+## `directiq_create_landing_page`
+
+**Create Landing Page** · write, open-world
+
+Create a landing page from HTML, as a draft or, with publish true, live in the same call (publishing needs html and makes the page public; it is reviewed by DirectIQ). Without a domain it is served at https://website.directiq.io/{id}; a website domain serves one published page at a time. Returns the page with its URL.
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | yes | Page name |
+| `domain` | string | no | One of the account's website domains |
+| `html` | string | no | The full page HTML |
+| `designJson` | string | no | Drag-and-drop editor design, to keep the page editable in the app |
+| `publish` | boolean | no | Publish right away (default false: a draft) |
+
+## `directiq_update_landing_page`
+
+**Update Landing Page** · **destructive**, idempotent, open-world
+
+Change a landing page's name, domain, HTML, or design; only what you pass changes. A published page is published again with the changes (and goes back into review); moved to another domain, it is taken off the old one. Returns the page.
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `id` | integer | yes | Numeric landing page ID (from directiq_list_landing_pages) |
+| `name` | string | no |  |
+| `domain` | string or null | no | A website domain; null serves it at website.directiq.io |
+| `html` | string | no |  |
+| `designJson` | string | no |  |
+
+## `directiq_set_landing_page_published`
+
+**Publish or Unpublish Landing Page** · **destructive**, idempotent, open-world
+
+Put a landing page live at its URL (published: true; it needs HTML and is reviewed by DirectIQ) or take it offline (published: false). Delete a page with directiq_write_request (DELETE /landing_pages/{id} in group v2).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `id` | integer | yes | Numeric landing page ID (from directiq_list_landing_pages) |
+| `published` | boolean | yes | true to publish, false to unpublish |
+
+## `directiq_list_subscription_forms`
+
+**List Subscription Forms** · read-only
+
+List the account's website sign-up forms with ID, name, domain, the list sign-ups join, and opt-in type (single or double), without fields or embed code. Returns { data, has_more, next_page_token }; while has_more is true, call again with pageToken set to next_page_token.
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `limit` | integer (min 1, max 100) | no | Results per page, 1–100 (default 25) |
+| `pageToken` | string | no | next_page_token from the previous page; keep the other arguments the same |
+
+## `directiq_get_subscription_form`
+
+**Get Subscription Form** · read-only
+
+Get one subscription form with its settings, fields, and embed_code (the HTML snippet to paste into a website).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `id` | integer | yes | Numeric subscription form ID (from directiq_list_subscription_forms) |
+
+## `directiq_create_subscription_form`
+
+**Create Subscription Form** · write
+
+Create a website sign-up form that adds people to a list, and return it with its embed_code to paste into the site. Only name, domain, and listId are required; everything else starts as in the app's form editor. Change or delete a form with directiq_write_request (PATCH or DELETE /subscription_forms/{id} in group v2).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | yes | Form name |
+| `domain` | string | yes | The website domain the form is embedded on, e.g. "example.com" |
+| `listId` | integer | yes | The list sign-ups join |
+| `optIn` | string: `single`, `double` | no | single: added right away; double: confirm by email first |
+| `language` | string | no | Two-letter language code, e.g. "en" |
+| `layout` | string: `inline`, `horizontal`, `vertical` | no |  |
+| `fields` | array of objects | no | The form fields in order (default: email only); replaces all fields when updating |
+| `buttonText` | string | no |  |
+| `successMessage` | string | no |  |
+| `errorMessage` | string | no |  |
+| `backgroundColor` | string | no | CSS color, e.g. "#ffffff" |
+| `textColor` | string | no |  |
+| `buttonColor` | string | no |  |
+| `buttonTextColor` | string | no |  |
+| `showLabels` | boolean | no |  |
+| `showPlaceholders` | boolean | no |  |
+| `spamProtection` | boolean | no |  |
+
+## `directiq_submit_subscription_form`
+
+**Submit Subscription Form** · write, idempotent, open-world
+
+Sign one person up through a form, as if they filled it in on the website. A single opt-in form adds them to its list; a double opt-in form emails them a confirmation link first. Processed within a few minutes; returns { email, list_id, confirmation_required }. Only sign people up who asked to be.
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `id` | integer | yes | Numeric subscription form ID (from directiq_list_subscription_forms) |
+| `email` | string (email) | yes | The person's email address |
+| `firstName` | string | no |  |
+| `lastName` | string | no |  |
+| `properties` | array of objects | no | Contact property values (see directiq_list_contact_properties) |
+
+## `directiq_list_surveys`
+
+**List Surveys** · read-only
+
+List the account's surveys, oldest first, with ID, name, status (draft, live, disabled), and dates, without questions. Returns { data, has_more, next_page_token }; while has_more is true, call again with pageToken set to next_page_token.
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `status` | string: `draft`, `live`, `disabled` | no | Only surveys with this status |
+| `limit` | integer (min 1, max 100) | no | Results per page, 1–100 (default 25) |
+| `pageToken` | string | no | next_page_token from the previous page; keep the other arguments the same |
+
+## `directiq_get_survey`
+
+**Get Survey** · read-only
+
+Get one survey as it is being edited, with its screens, theme, and questions (with IDs); has_unpublished_changes says whether that differs from what contacts see.
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes | Survey ID (a string, from directiq_list_surveys) |
+
+## `directiq_create_survey`
+
+**Create Survey** · write
+
+Create a survey with its questions in one call, as a draft or, with publish true, live so its link takes responses. Returns the survey with its ID. Change it later with directiq_write_request (PATCH /surveys/{id} in group v2; questions sent replace all questions, so send existing IDs to keep their answers).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | yes | Survey name |
+| `welcome` | object | no | The first screen |
+| `thankYou` | object | no | The last screen |
+| `theme` | object | no |  |
+| `questions` | array of objects (max 50 items) | no | The questions in order; publishing needs at least one |
+| `publish` | boolean | no | Publish right away (default false: a draft) |
+
+## `directiq_set_survey_status`
+
+**Publish, Disable, or Enable Survey** · **destructive**, idempotent
+
+Publish a survey (its current edits become what contacts see, and a disabled survey opens again), disable it (its link shows a "closed" page; results are kept), or enable it (reopen as last published). Returns the survey.
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes | Survey ID (a string, from directiq_list_surveys) |
+| `action` | string: `publish`, `disable`, `enable` | yes | What to do |
+
+## `directiq_survey_results`
+
+**Survey Results** · read-only
+
+Get a published survey's totals: how many were invited and responded, and per question the count and percentage per option (choice, yes_no, emoji), per value (star_rating, number_scale), or the text answers.
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes | Survey ID (a string, from directiq_list_surveys) |
+
+## `directiq_survey_responses`
+
+**Survey Responses** · read-only
+
+List who opened a survey, with contact ID, email, name, and status (started, completed, abandoned); filter by part of an email address. Pass contactId instead to get that contact's answers in question order. Returns { data, has_more, next_page_token }; while has_more is true, call again with pageToken set to next_page_token.
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes | Survey ID (a string, from directiq_list_surveys) |
+| `contactId` | integer | no | Return this contact's answers |
+| `email` | string | no | Only respondents whose address contains this text |
+| `limit` | integer (min 1, max 100) | no | Results per page, 1–100 (default 25) |
+| `pageToken` | string | no | next_page_token from the previous page; keep the other arguments the same |
 
 ## `directiq_list_endpoints`
 
